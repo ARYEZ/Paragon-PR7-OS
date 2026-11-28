@@ -522,6 +522,10 @@ LO_NAMES = {"writer": ("WD", "PR7-WD"), "calc": ("SH", "PR7-SH"), "impress": ("S
 LO_FACTORIES = {"com.sun.star.text.TextDocument": "PR7-WD", "com.sun.star.text.GlobalDocument": "PR7-WD",
                 "com.sun.star.sheet.SpreadsheetDocument": "PR7-SH",
                 "com.sun.star.presentation.PresentationDocument": "PR7-SL"}
+# which of LibreOffice's module layers (share/registry/<module>.xcd) defines each factory: ours must load after it
+LO_MODULES = {"com.sun.star.text.TextDocument": "writer", "com.sun.star.text.GlobalDocument": "writer",
+              "com.sun.star.sheet.SpreadsheetDocument": "calc",
+              "com.sun.star.presentation.PresentationDocument": "impress"}
 # the area round the page (LibreOffice's AppBackground; its own is a grey worked out from Plasma's colours, which
 # read purple): AURORA (light) a pink pearl, OBSIDIAN (dark) a deep wine. LibreOffice picks by the finish itself.
 LO_BACKGROUND = ("#F1DDE2", "#24121A")
@@ -534,8 +538,6 @@ def libreoffice_settings() -> str:
     fonts = "".join(f'<prop oor:name="{k}" oor:op="fuse"><value>{LO_DOC_FONT}</value></prop>'
                     for k in ("Standard", "Heading", "List", "Caption", "Index"))
     series = " ".join(str(int(c[1:], 16)) for c in LO_CHART)
-    factories = "".join(f'<node oor:name="{k}" oor:op="fuse"><prop oor:name="ooSetupFactoryUIName" oor:op="fuse">'
-                        f'<value>{v}</value></prop></node>' for k, v in LO_FACTORIES.items())
     light, dark = (int(c[1:], 16) for c in LO_BACKGROUND)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<!-- Paragon PR7-OS: LibreOffice in the family look (paragon-pr7os-look) -->\n'
@@ -552,7 +554,6 @@ def libreoffice_settings() -> str:
             '<oor:component-data oor:name="Setup" oor:package="org.openoffice">'
             f'<node oor:name="Product" oor:op="fuse"><prop oor:name="ooName" oor:op="fuse"><value>{LO_PRODUCT}</value>'
             '</prop></node>'
-            f'<node oor:name="Office" oor:op="fuse"><node oor:name="Factories" oor:op="fuse">{factories}</node></node>'
             '</oor:component-data>\n'
             '<oor:component-data oor:name="UI" oor:package="org.openoffice.Office">'
             '<node oor:name="ColorScheme" oor:op="fuse"><node oor:name="ColorSchemes" oor:op="fuse">'
@@ -564,6 +565,22 @@ def libreoffice_settings() -> str:
             '<node oor:name="DefaultColor" oor:op="fuse"><prop oor:name="Series" oor:op="fuse">'
             f'<value>{series}</value></prop></node></oor:component-data>\n'
             '</oor:data>\n')
+
+
+def libreoffice_names(module: str) -> str:
+    """The names of one LibreOffice part (window titles), in a layer of its own that loads after the module's: the
+    module's file replaces its factories whole, and a layer whose dependency is missing is skipped, so one per module
+    (a removed Impress doesn't take the other settings with it)."""
+    nodes = "".join(f'<node oor:name="{k}" oor:op="fuse"><prop oor:name="ooSetupFactoryUIName" oor:op="fuse">'
+                    f'<value>{LO_FACTORIES[k]}</value></prop></node>' for k, m in LO_MODULES.items() if m == module)
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<!-- Paragon PR7-OS: Paragon Office names for LibreOffice {module} (paragon-pr7os-look) -->\n'
+            '<oor:data xmlns:xs="http://www.w3.org/2001/XMLSchema" '
+            'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:oor="http://openoffice.org/2001/registry">\n'
+            f'<dependency file="main"/>\n<dependency file="{module}"/>\n'
+            '<oor:component-data oor:name="Setup" oor:package="org.openoffice">'
+            f'<node oor:name="Office" oor:op="fuse"><node oor:name="Factories" oor:op="fuse">{nodes}</node></node>'
+            '</oor:component-data>\n</oor:data>\n')
 
 
 def libreoffice_icon(letters: str, n: int = 256) -> QImage:
@@ -705,6 +722,8 @@ def build(root: Path) -> list[Path]:
     # LibreOffice (installed for everyone by the system package): its system settings (documents start in Inter, not
     # Bebas Neue, which has capitals only; charts in the family's colours) and the splash setup_look puts in place
     out.append(write(root, "usr/lib/libreoffice/share/registry/paragon.xcd", libreoffice_settings()))
+    for module in sorted(set(LO_MODULES.values())):
+        out.append(write(root, f"usr/lib/libreoffice/share/registry/paragon-{module}.xcd", libreoffice_names(module)))
     for name, scale in (("intro.png", 1), ("intro-highres.png", 2)):
         out.append(write(root, f"{share}/paragon/libreoffice/{name}", libreoffice_splash(scale)))
     for name, (letters, _) in LO_NAMES.items():

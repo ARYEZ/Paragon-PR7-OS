@@ -105,7 +105,8 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   stays "auto" (Breeze / Breeze Dark follow the finish); libreoffice_menu diverts libreoffice-{writer,calc,impress,
   startcenter}.desktop with Icon= our assets icons; Office.Common/Help/StartCenter colours = assets.LO_START.
   0.13.7, Paragon Office: paragon.xcd also sets Setup/Product/ooName = LO_PRODUCT and the factories'
-  ooSetupFactoryUIName (LO_FACTORIES: titles "… — Paragon Office PR7-WD") and AppBackground Light / Dark in
+  ooSetupFactoryUIName (LO_FACTORIES: titles "… — Paragon Office PR7-WD"; in paragon-<module>.xcd, one per module
+  with a dependency on its writer / calc / impress.xcd, which replaces the factory nodes whole) and AppBackground Light / Dark in
   COLOR_SCHEME_LIBREOFFICE_AUTOMATIC (LO_BACKGROUND; a bitmap there needs LibreOffice's experimental UI theme with a
   full scheme, not used). `setup_look.menu_entry` rewrites the [Desktop Entry] group only (Name PR7-WD/SH/SL/OF, no
   translated names); `assets.libreoffice_icon(letters)` draws "7WD" etc. from `widgets.LETTERS`.

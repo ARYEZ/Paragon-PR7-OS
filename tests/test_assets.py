@@ -221,10 +221,18 @@ def test_libreoffice_settings_and_splash(built):
     assert set(comps) == {"Writer", "Chart", "Common", "Setup", "UI"}
     names = {n.get(oor + "name"): n.find(".//value").text for n in comps["Setup"].iter("node")
              if n.find("prop") is not None}
-    assert names["Product"] == "Paragon Office"
-    assert names["com.sun.star.text.TextDocument"] == "PR7-WD"
-    assert names["com.sun.star.sheet.SpreadsheetDocument"] == "PR7-SH"
-    assert names["com.sun.star.presentation.PresentationDocument"] == "PR7-SL"
+    assert names == {"Product": "Paragon Office"}
+    parts = {}
+    for module in ("writer", "calc", "impress"):                      # each after its own module's layer
+        layer = ET.parse(root / f"usr/lib/libreoffice/share/registry/paragon-{module}.xcd").getroot()
+        assert [d.get("file") for d in layer.iter("dependency")] == ["main", module]
+        for n in layer.iter("node"):
+            if n.find("prop") is not None:
+                parts[n.get(oor + "name")] = (module, n.find(".//value").text)
+    assert parts == {"com.sun.star.text.TextDocument": ("writer", "PR7-WD"),
+                     "com.sun.star.text.GlobalDocument": ("writer", "PR7-WD"),
+                     "com.sun.star.sheet.SpreadsheetDocument": ("calc", "PR7-SH"),
+                     "com.sun.star.presentation.PresentationDocument": ("impress", "PR7-SL")}
     back = {pr.get(oor + "name"): int(pr.find("value").text) for pr in comps["UI"].iter("prop")}
     assert set(back) == {"Light", "Dark"}
     for v in back.values():
