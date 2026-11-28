@@ -89,7 +89,9 @@ done
 dpkg-divert --list /usr/lib/libreoffice/program/intro.png | grep -q paragon || fail "LibreOffice's splash wasn't replaced"
 grep -q '^ProgressFrameColor=28,28,32' /etc/libreoffice/sofficerc || fail "LibreOffice's progress bar isn't the family's"
 # the Breeze icon sets recoloured (set aside, ours in their place) and a sample of their icons in the family's colours
-dpkg-divert --list | grep -q 'images_breeze.*paragon' \
+# (the list to a file first: grep -q stops reading early, and under pipefail dpkg-divert's broken pipe fails the test)
+dpkg-divert --list > /tmp/diversions.txt
+grep -q 'images_breeze.*paragon' /tmp/diversions.txt \
     || { ls -la /usr/share/libreoffice/share/config /usr/lib/libreoffice/share/config 2>&1 | grep -i breeze; fail "LibreOffice's Breeze icons weren't recoloured"; }
 /opt/paragon/venv/bin/python - <<'PY' || fail "a recoloured icon isn't in the family's colours"
 import colorsys, glob, io, os, zipfile
