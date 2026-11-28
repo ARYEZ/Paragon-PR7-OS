@@ -228,3 +228,13 @@ def test_libreoffice_settings_and_splash(built):
     small = QImage(str(root / "usr/share/paragon/libreoffice/intro.png"))
     big = QImage(str(root / "usr/share/paragon/libreoffice/intro-highres.png"))
     assert (small.width(), small.height()) == (640, 300) and (big.width(), big.height()) == (1280, 600)
+
+
+def test_lo_check_asks_for_what_assets_set():
+    """tools/lo_check.py runs where PySide6 isn't (CI's clean Debian 13): it keeps its own copy, which must match."""
+    import ast
+    from pr7os import assets
+    tree = ast.parse((Path(__file__).resolve().parents[1] / "tools/lo_check.py").read_text())
+    consts = {n.targets[0].id: ast.literal_eval(n.value) for n in tree.body
+              if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and n.targets[0].id.startswith("LO_")}
+    assert consts == {"LO_DOC_FONT": assets.LO_DOC_FONT, "LO_CHART": assets.LO_CHART}
