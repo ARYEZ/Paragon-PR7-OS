@@ -514,6 +514,7 @@ terminal-box: "terminal_*.png"
 LO_CHART = ["#DE0639", "#F2781E", "#D9468C", "#FFB347", "#8A8A92", "#FF4F7B", "#A0420A", "#B9B5B8", "#7A0A2E",
             "#FFA05C", "#4A4A52", "#C2185B"]
 LO_DOC_FONT = "Inter"
+LO_START = ("#141116", "#E8E8EA")     # the start page's thumbnail area: onyx, pearl text (dark in both finishes)
 LO_SPLASH = (640, 300)          # the splash's size at 1x; setup_look's progress bar is placed for it
 
 
@@ -530,10 +531,29 @@ def libreoffice_settings() -> str:
             '<dependency file="main"/>\n'
             '<oor:component-data oor:name="Writer" oor:package="org.openoffice.Office">'
             f'<node oor:name="DefaultFont" oor:op="fuse">{fonts}</node></oor:component-data>\n'
+            '<oor:component-data oor:name="Common" oor:package="org.openoffice.Office">'
+            '<node oor:name="Help" oor:op="fuse"><node oor:name="StartCenter" oor:op="fuse">'
+            f'<prop oor:name="StartCenterThumbnailsBackgroundColor" oor:op="fuse"><value>{int(LO_START[0][1:], 16)}</value></prop>'
+            f'<prop oor:name="StartCenterThumbnailsTextColor" oor:op="fuse"><value>{int(LO_START[1][1:], 16)}</value></prop>'
+            '</node></node></oor:component-data>\n'
             '<oor:component-data oor:name="Chart" oor:package="org.openoffice.Office">'
             '<node oor:name="DefaultColor" oor:op="fuse"><prop oor:name="Series" oor:op="fuse">'
             f'<value>{series}</value></prop></node></oor:component-data>\n'
             '</oor:data>\n')
+
+
+def libreoffice_icon(letter: str) -> QImage:
+    """A menu icon for LibreOffice's apps: an onyx tile, the letter in pearl, the family's gradient under it."""
+    img, p = new_image(256, 256)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    path = QPainterPath()
+    path.addRoundedRect(QRectF(16, 16, 224, 224), 40, 40)
+    p.fillPath(path, colour("#141116"))
+    p.fillRect(QRectF(56, 196, 144, 10), theme.family_gradient(56, 0, 200, 0))
+    glyph = text_image(letter, 120, "#E8E8EA", 200, 150)
+    p.drawImage(28, 40, glyph)
+    p.end()
+    return img
 
 
 def libreoffice_splash(scale: int) -> QImage:
@@ -622,6 +642,9 @@ def build(root: Path) -> list[Path]:
     out.append(write(root, "usr/lib/libreoffice/share/registry/paragon.xcd", libreoffice_settings()))
     for name, scale in (("intro.png", 1), ("intro-highres.png", 2)):
         out.append(write(root, f"{share}/paragon/libreoffice/{name}", libreoffice_splash(scale)))
+    for name, letter in (("writer", "W"), ("calc", "C"), ("impress", "I"), ("startcenter", "O")):
+        out.append(write(root, f"{share}/paragon/libreoffice/icons/{name}.png", libreoffice_icon(letter)))
+    out.append(write(root, f"{share}/paragon/lo_icons.py", (STATIC / "lo_icons.py").read_text(encoding="utf-8")))
     # boot splash (Plymouth)
     ply = f"{share}/plymouth/themes/paragon"
     for f in ("paragon.plymouth", "paragon.script"):

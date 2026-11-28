@@ -227,12 +227,65 @@ def libreoffice_look() -> None:
         LO_RC.write_text(sofficerc(_orig(LO_RC).read_text(encoding="utf-8")), encoding="utf-8")
 
 
+LO_CONFIG = [Path(d) for d in os.environ.get(
+    "PR7OS_LO_CONFIG", "/usr/share/libreoffice/share/config:/usr/lib/libreoffice/share/config").split(":")]
+LO_ICON_SETS = ("images_breeze.zip", "images_breeze_dark.zip", "images_breeze_svg.zip", "images_breeze_dark_svg.zip")
+LO_APPS = Path(os.environ.get("PR7OS_LO_APPS", "/usr/share/applications"))
+LO_MENU = {"libreoffice-writer.desktop": "writer", "libreoffice-calc.desktop": "calc",
+           "libreoffice-impress.desktop": "impress", "libreoffice-startcenter.desktop": "startcenter"}
+VENV_PYTHON = os.environ.get("PR7OS_VENV_PYTHON", "/opt/paragon/venv/bin/python")
+
+
+def libreoffice_icons() -> None:
+    """LibreOffice's Breeze icon sets (light and dark: LibreOffice picks them by itself on Plasma, the dark one on
+    OBSIDIAN) recoloured into the family's hues by lo_icons.py (Pillow, in the apps' Python); LibreOffice's own set
+    aside. Only redone when its own set is newer than ours (its updates land on the set-aside copy)."""
+    if not shutil.which("dpkg-divert") or not Path(VENV_PYTHON).exists():
+        return
+    for folder in LO_CONFIG:
+        for name in LO_ICON_SETS:
+            target = folder / name
+            if target.is_symlink() or not _divert(target):
+                continue
+            orig = _orig(target)
+            if not orig.exists():
+                continue
+            if target.exists() and target.stat().st_mtime >= orig.stat().st_mtime:
+                continue
+            subprocess.run([VENV_PYTHON, str(SHARE / "lo_icons.py"), str(orig), str(target)], check=False)
+
+
+def libreoffice_menu() -> None:
+    """Writer, Calc, Impress and the start centre with Paragon icons in the menu: their entries set aside, copies with
+    our pictures in their place (everything else in them as LibreOffice wrote it)."""
+    if not shutil.which("dpkg-divert"):
+        return
+    for name, icon in LO_MENU.items():
+        target = LO_APPS / name
+        if not _divert(target) or not _orig(target).exists():
+            continue
+        lines = []
+        for line in _orig(target).read_text(encoding="utf-8").splitlines():
+            if line.startswith("Icon="):
+                line = f"Icon={LO_ART}/icons/{icon}.png"
+            lines.append(line)
+        if target.is_symlink():
+            target.unlink()
+        target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def libreoffice_back() -> None:
     if not shutil.which("dpkg-divert"):
         return
     for name in LO_PICTURES:
         _undivert(LO_PROGRAM / name)
     _undivert(LO_RC)
+    for folder in LO_CONFIG:
+        for name in LO_ICON_SETS:
+            if not (folder / name).is_symlink():
+                _undivert(folder / name)
+    for name in LO_MENU:
+        _undivert(LO_APPS / name)
 
 
 # --------------------------------------------------------------------------- the account picture
@@ -401,6 +454,8 @@ def configure(strict: bool) -> None:
     spectacle_keys_off()
     krunner_keys()
     libreoffice_look()
+    libreoffice_icons()
+    libreoffice_menu()
     skel_faces()
     faces()
     if shutil.which("plymouth-set-default-theme"):

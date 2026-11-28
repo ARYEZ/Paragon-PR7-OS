@@ -218,7 +218,13 @@ def test_libreoffice_settings_and_splash(built):
     tree = ET.parse(xcd)
     oor = "{http://openoffice.org/2001/registry}"
     comps = {c.get(oor + "name"): c for c in tree.getroot() if c.tag == oor + "component-data"}
-    assert set(comps) == {"Writer", "Chart"}
+    assert set(comps) == {"Writer", "Chart", "Common"}
+    start = {p.get(oor + "name"): int(p.find("value").text) for p in comps["Common"].iter("prop")}
+    for v in start.values():
+        assert family(v >> 16 & 255, v >> 8 & 255, v & 255), hex(v)
+    for name in ("writer", "calc", "impress", "startcenter"):
+        assert QImage(str(root / f"usr/share/paragon/libreoffice/icons/{name}.png")).width() == 256
+    from PySide6.QtGui import QImage
     fonts = {p.get(oor + "name"): p.find("value").text for p in comps["Writer"].iter("prop")}
     assert fonts == {k: "Inter" for k in ("Standard", "Heading", "List", "Caption", "Index")}
     series = [int(v) for v in comps["Chart"].find(".//prop/value").text.split()]
@@ -237,4 +243,4 @@ def test_lo_check_asks_for_what_assets_set():
     tree = ast.parse((Path(__file__).resolve().parents[1] / "tools/lo_check.py").read_text())
     consts = {n.targets[0].id: ast.literal_eval(n.value) for n in tree.body
               if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and n.targets[0].id.startswith("LO_")}
-    assert consts == {"LO_DOC_FONT": assets.LO_DOC_FONT, "LO_CHART": assets.LO_CHART}
+    assert consts == {"LO_DOC_FONT": assets.LO_DOC_FONT, "LO_CHART": assets.LO_CHART, "LO_START": assets.LO_START}

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.6
+
+- **LibreOffice's icons in the family's colours**: its Breeze icon sets (light and dark: LibreOffice picks them by
+  itself on Plasma, the dark one on OBSIDIAN) are recoloured on the PC: blues, greens, cyans, yellows and purples move
+  into pink / red / orange with their lightness kept, greys stay. LibreOffice's own sets are set aside, and when Debian
+  updates them the recolouring runs again.
+- **The start page**: its recent-documents area in onyx with pearl text.
+- **The menu**: Writer, Calc, Impress and the start centre with Paragon icons.
+- CI recolours them in a clean Debian 13, checks a sample of the icons pixel by pixel, and asks LibreOffice itself for
+  the start page's colours.
+
 ## 0.13.5
 
 - **LibreOffice for everyone, in the family look** (Writer, Calc, Impress): its KDE integration draws menus, toolbars,

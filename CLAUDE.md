@@ -100,6 +100,10 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   setup_look.libreoffice_look diverts program/intro*.png and /etc/libreoffice/sofficerc (rebuilt from the original with
   LO_PROGRESS), libreoffice_back undoes; the look's trigger watches /usr/lib/libreoffice/program and /etc/libreoffice.
   CI: install_test runs tools/lo_check.py (python3-uno: LibreOffice's own configuration read back).
+  0.13.6: `static/lo_icons.py` (venv Pillow) recolours the four images_breeze*.zip found in /usr/{share,lib}/libreoffice/
+  share/config (setup_look.libreoffice_icons: diverted, redone only when the original is newer; links skipped), SymbolStyle
+  stays "auto" (Breeze / Breeze Dark follow the finish); libreoffice_menu diverts libreoffice-{writer,calc,impress,
+  startcenter}.desktop with Icon= our assets icons; Office.Common/Help/StartCenter colours = assets.LO_START.
 - **The lock screen** is Plasma's shell package (org.kde.plasma.desktop/contents/lockscreen), not the global theme,
   and its QML unlocks the session: `pr7os/static/lockscreen.py` (run by hook 0200) only restyles it with anchored edits
   (ParagonClock instead of Breeze's Clock; the password field's / unlock key's backgrounds; UserDelegate's gradient

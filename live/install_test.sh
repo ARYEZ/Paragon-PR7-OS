@@ -88,6 +88,35 @@ for pkg in libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-k
 done
 dpkg-divert --list /usr/lib/libreoffice/program/intro.png | grep -q paragon || fail "LibreOffice's splash wasn't replaced"
 grep -q '^ProgressFrameColor=28,28,32' /etc/libreoffice/sofficerc || fail "LibreOffice's progress bar isn't the family's"
+# the Breeze icon sets recoloured (set aside, ours in their place) and a sample of their icons in the family's colours
+dpkg-divert --list | grep -q 'images_breeze.*paragon' \
+    || { ls -la /usr/share/libreoffice/share/config /usr/lib/libreoffice/share/config 2>&1 | grep -i breeze; fail "LibreOffice's Breeze icons weren't recoloured"; }
+/opt/paragon/venv/bin/python - <<'PY' || fail "a recoloured icon isn't in the family's colours"
+import colorsys, glob, io, os, zipfile
+from PIL import Image
+def family(r, g, b):
+    if (max(r, g, b) - min(r, g, b)) / 255 < 0.12:
+        return True
+    deg = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)[0] * 360
+    return deg >= 315 or deg <= 45
+bad, seen = [], 0
+for z in glob.glob("/usr/share/libreoffice/share/config/images_breeze*.zip") + glob.glob("/usr/lib/libreoffice/share/config/images_breeze*.zip"):
+    if os.path.islink(z) or z.endswith("_svg.zip"):
+        continue
+    with zipfile.ZipFile(z) as f:
+        names = [n for n in f.namelist() if n.endswith(".png")][:300]
+        for n in names:
+            img = Image.open(io.BytesIO(f.read(n))).convert("RGBA")
+            seen += 1
+            for r, g, b, a in img.getdata():
+                if a > 40 and not family(r, g, b):
+                    bad.append((z, n, (r, g, b)))
+                    break
+print(f"{seen} recoloured icons sampled, {len(bad)} with other colours", bad[:5])
+raise SystemExit(1 if bad or not seen else 0)
+PY
+grep -q '^Icon=/usr/share/paragon/libreoffice/icons/writer.png' /usr/share/applications/libreoffice-writer.desktop \
+    || fail "Writer's menu icon isn't Paragon's"
 apt-get install -y -qq python3-uno > /dev/null
 python3 /work/tools/lo_check.py || fail "LibreOffice doesn't see PR7-OS's settings"
 # Steam's NVIDIA libraries: the service is on at every start (it does nothing here: no NVIDIA driver running)

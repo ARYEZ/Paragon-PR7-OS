@@ -15,6 +15,7 @@ from com.sun.star.beans import PropertyValue  # noqa: E402
 LO_DOC_FONT = "Inter"
 LO_CHART = ["#DE0639", "#F2781E", "#D9468C", "#FFB347", "#8A8A92", "#FF4F7B", "#A0420A", "#B9B5B8", "#7A0A2E",
             "#FFA05C", "#4A4A52", "#C2185B"]
+LO_START = ("#141116", "#E8E8EA")
 
 
 def read(ctx, node: str, prop: str):
@@ -52,6 +53,12 @@ def main() -> int:
     want = [int(c[1:], 16) for c in LO_CHART]
     if series != want:
         problems.append(f"Chart DefaultColor/Series is {[hex(v) for v in series]}")
+    start = (read(ctx, "/org.openoffice.Office.Common/Help/StartCenter", "StartCenterThumbnailsBackgroundColor"),
+             read(ctx, "/org.openoffice.Office.Common/Help/StartCenter", "StartCenterThumbnailsTextColor"))
+    if start != tuple(int(c[1:], 16) for c in LO_START):
+        problems.append(f"the start page's colours are {[hex(v) for v in start]}")
+    if read(ctx, "/org.openoffice.Office.Common/Misc", "SymbolStyle") != "auto":
+        problems.append("the icon set isn't chosen automatically (Breeze / Breeze Dark with the finish)")
     office.terminate()
     try:
         office.wait(30)
@@ -60,7 +67,7 @@ def main() -> int:
     for p in problems:
         print("FAILED:", p)
     if not problems:
-        print("LibreOffice sees PR7-OS's settings: documents in Inter, charts in the family's colours")
+        print("LibreOffice sees PR7-OS's settings: documents in Inter, family chart colours, the start page")
     return 1 if problems else 0
 
 

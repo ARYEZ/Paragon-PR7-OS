@@ -350,3 +350,85 @@ def test_sofficerc_without_progress_lines_gets_them():
     mod = load(STATIC / "setup_look.py", "setup_look_lo2")
     rc = mod.sofficerc("[Bootstrap]\nURE_BOOTSTRAP=x\n")
     assert rc.startswith("[Bootstrap]\nLogo=1\n") and "ProgressFrameColor=28,28,32" in rc and "URE_BOOTSTRAP=x" in rc
+
+
+def lo_zip(path, colour=(61, 174, 233)):
+    """A small icon set: a PNG in Breeze's blue with a grey pixel, an SVG in blue, a text file."""
+    import io
+    import zipfile
+    from PIL import Image
+    img = Image.new("RGBA", (4, 4), colour + (255,))
+    img.putpixel((0, 0), (120, 120, 124, 255))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("cmd/sc_open.png", buf.getvalue())
+        z.writestr("cmd/sc_save.svg", '<svg><path fill="#3daee9" stroke="#232629"/></svg>')
+        z.writestr("links.txt", "a b")
+
+
+def test_lo_icons_recolours_into_the_family():
+    import io
+    import tempfile
+    import zipfile
+    from PIL import Image
+    from test_assets import family
+    lo = load(STATIC / "lo_icons.py", "lo_icons")
+    d = Path(tempfile.mkdtemp())
+    lo_zip(d / "in.zip")
+    assert lo.convert(str(d / "in.zip"), str(d / "out.zip")) == 2
+    with zipfile.ZipFile(d / "out.zip") as z:
+        img = Image.open(io.BytesIO(z.read("cmd/sc_open.png"))).convert("RGBA")
+        assert img.getpixel((0, 0))[:3] == (120, 120, 124)               # greys stay
+        for r, g, b, a in img.getdata():
+            assert family(r, g, b), (r, g, b)
+        svg = z.read("cmd/sc_save.svg").decode()
+        assert "#3daee9" not in svg and "#232629" in svg
+        assert z.read("links.txt") == b"a b"
+
+
+def test_libreoffice_icons_and_menu(tmp_path, monkeypatch):
+    """The Breeze icon sets set aside and recoloured (only again when LibreOffice's own is newer), the menu entries
+    pointed at Paragon's icons; removing the look puts LibreOffice's back."""
+    import sys as _sys
+    mod = load(STATIC / "setup_look.py", "setup_look_lo3")
+    config, apps, art = tmp_path / "config", tmp_path / "apps", tmp_path / "art"
+    for d in (config, apps, art):
+        d.mkdir()
+    lo_zip(config / "images_breeze.zip")
+    (config / "images_breeze_dark.zip").symlink_to(config / "images_breeze.zip")   # a link: left alone
+    (apps / "libreoffice-writer.desktop").write_text("[Desktop Entry]\nName=LibreOffice Writer\nIcon=libreoffice-writer\n"
+                                                    "Exec=libreoffice --writer %U\n")
+    db = tmp_path / "diversions"
+    tool = tmp_path / "bin/dpkg-divert"
+    tool.parent.mkdir()
+    tool.write_text(f'''#!/bin/sh
+db="{db}"; touch "$db"
+case "$1" in
+  --list) grep -xF "$2" "$db" | sed 's/$/ by paragon/' ;;
+  --package) shift 2
+    if [ "$1" = --divert ]; then to="$2"; shift 3; path="$2"; mv "$path" "$to"; echo "$path" >> "$db"
+    else path="$3"; grep -vxF "$path" "$db" > "$db.n"; mv "$db.n" "$db"; mv "$path.paragon-orig" "$path"; fi ;;
+esac
+''')
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tool.parent}:{os.environ['PATH']}")
+    monkeypatch.setattr(mod, "LO_CONFIG", [config])
+    monkeypatch.setattr(mod, "LO_APPS", apps)
+    monkeypatch.setattr(mod, "LO_ART", art)
+    monkeypatch.setattr(mod, "SHARE", STATIC)
+    monkeypatch.setattr(mod, "VENV_PYTHON", _sys.executable)
+    mod.libreoffice_icons()
+    mod.libreoffice_menu()
+    ours = config / "images_breeze.zip"
+    assert (config / "images_breeze.zip.paragon-orig").exists() and ours.exists()
+    assert ours.read_bytes() != (config / "images_breeze.zip.paragon-orig").read_bytes()
+    assert (config / "images_breeze_dark.zip").is_symlink()
+    stamp = ours.stat().st_mtime
+    mod.libreoffice_icons()                                             # nothing new from LibreOffice: not redone
+    assert ours.stat().st_mtime == stamp
+    entry = (apps / "libreoffice-writer.desktop").read_text()
+    assert f"Icon={art}/icons/writer.png" in entry and "Exec=libreoffice --writer %U" in entry
+    mod.libreoffice_back()
+    assert "Icon=libreoffice-writer" in (apps / "libreoffice-writer.desktop").read_text()
+    assert not (config / "images_breeze.zip.paragon-orig").exists()
