@@ -16,14 +16,22 @@ LO_DOC_FONT = "Inter"
 LO_CHART = ["#DE0639", "#F2781E", "#D9468C", "#FFB347", "#8A8A92", "#FF4F7B", "#A0420A", "#B9B5B8", "#7A0A2E",
             "#FFA05C", "#4A4A52", "#C2185B"]
 LO_START = ("#141116", "#E8E8EA")
+LO_PRODUCT = "Paragon Office"
+LO_FACTORIES = {"com.sun.star.text.TextDocument": "PR7-WD", "com.sun.star.text.GlobalDocument": "PR7-WD",
+                "com.sun.star.sheet.SpreadsheetDocument": "PR7-SH",
+                "com.sun.star.presentation.PresentationDocument": "PR7-SL"}
+LO_BACKGROUND = ("#F1DDE2", "#24121A")
 
 
-def read(ctx, node: str, prop: str):
+def node(ctx, path: str):
     provider = ctx.ServiceManager.createInstanceWithContext("com.sun.star.configuration.ConfigurationProvider", ctx)
     arg = PropertyValue()
-    arg.Name, arg.Value = "nodepath", node
-    access = provider.createInstanceWithArguments("com.sun.star.configuration.ConfigurationAccess", (arg,))
-    return access.getPropertyValue(prop)
+    arg.Name, arg.Value = "nodepath", path
+    return provider.createInstanceWithArguments("com.sun.star.configuration.ConfigurationAccess", (arg,))
+
+
+def read(ctx, path: str, prop: str):
+    return node(ctx, path).getPropertyValue(prop)
 
 
 def main() -> int:
@@ -57,6 +65,18 @@ def main() -> int:
              read(ctx, "/org.openoffice.Office.Common/Help/StartCenter", "StartCenterThumbnailsTextColor"))
     if start != tuple(int(c[1:], 16) for c in LO_START):
         problems.append(f"the start page's colours are {[hex(v) for v in start]}")
+    if read(ctx, "/org.openoffice.Setup/Product", "ooName") != LO_PRODUCT:
+        problems.append(f"the product name isn't {LO_PRODUCT!r}")
+    factories = node(ctx, "/org.openoffice.Setup/Office/Factories")      # element names hold dots: by name, not path
+    for name, ui in LO_FACTORIES.items():
+        got = factories.getByName(name).getPropertyValue("ooSetupFactoryUIName")
+        if got != ui:
+            problems.append(f"{name} is called {got!r}, not {ui!r}")
+    back = node(ctx, "/org.openoffice.Office.UI/ColorScheme/ColorSchemes").getByName(
+        "COLOR_SCHEME_LIBREOFFICE_AUTOMATIC").getByName("AppBackground")
+    got = tuple(int(back.getPropertyValue(k)) & 0xFFFFFF for k in ("Light", "Dark"))
+    if got != tuple(int(c[1:], 16) for c in LO_BACKGROUND):
+        problems.append(f"the background round the page is {[hex(v) for v in got]}")
     if read(ctx, "/org.openoffice.Office.Common/Misc", "SymbolStyle") != "auto":
         problems.append("the icon set isn't chosen automatically (Breeze / Breeze Dark with the finish)")
     office.terminate()
@@ -67,7 +87,8 @@ def main() -> int:
     for p in problems:
         print("FAILED:", p)
     if not problems:
-        print("LibreOffice sees PR7-OS's settings: documents in Inter, family chart colours, the start page")
+        print("LibreOffice sees PR7-OS's settings: Paragon Office's names, documents in Inter, family chart "
+              "colours, the start page, the background round the page")
     return 1 if problems else 0
 
 

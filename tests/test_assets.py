@@ -218,12 +218,29 @@ def test_libreoffice_settings_and_splash(built):
     tree = ET.parse(xcd)
     oor = "{http://openoffice.org/2001/registry}"
     comps = {c.get(oor + "name"): c for c in tree.getroot() if c.tag == oor + "component-data"}
-    assert set(comps) == {"Writer", "Chart", "Common"}
+    assert set(comps) == {"Writer", "Chart", "Common", "Setup", "UI"}
+    names = {n.get(oor + "name"): n.find(".//value").text for n in comps["Setup"].iter("node")
+             if n.find("prop") is not None}
+    assert names["Product"] == "Paragon Office"
+    assert names["com.sun.star.text.TextDocument"] == "PR7-WD"
+    assert names["com.sun.star.sheet.SpreadsheetDocument"] == "PR7-SH"
+    assert names["com.sun.star.presentation.PresentationDocument"] == "PR7-SL"
+    back = {pr.get(oor + "name"): int(pr.find("value").text) for pr in comps["UI"].iter("prop")}
+    assert set(back) == {"Light", "Dark"}
+    for v in back.values():
+        assert family(v >> 16 & 255, v >> 8 & 255, v & 255), hex(v)
+    assert (back["Dark"] >> 16) < 64 < (back["Light"] >> 16)          # dark for OBSIDIAN, light for AURORA
     start = {p.get(oor + "name"): int(p.find("value").text) for p in comps["Common"].iter("prop")}
     for v in start.values():
         assert family(v >> 16 & 255, v >> 8 & 255, v & 255), hex(v)
     for name in ("writer", "calc", "impress", "startcenter"):
-        assert QImage(str(root / f"usr/share/paragon/libreoffice/icons/{name}.png")).width() == 256
+        icon = QImage(str(root / f"usr/share/paragon/libreoffice/icons/{name}.png"))
+        assert icon.width() == 256
+        lit = [icon.pixelColor(x, y) for x in range(0, 256, 4) for y in range(0, 256, 4)]
+        lit = [c for c in lit if c.alpha() > 200]
+        for c in lit:
+            assert family(c.red(), c.green(), c.blue()), (name, c.name())
+        assert sum(c.lightness() > 200 for c in lit) > 40                # the letters, in pearl
     from PySide6.QtGui import QImage
     fonts = {p.get(oor + "name"): p.find("value").text for p in comps["Writer"].iter("prop")}
     assert fonts == {k: "Inter" for k in ("Standard", "Heading", "List", "Caption", "Index")}
@@ -243,4 +260,6 @@ def test_lo_check_asks_for_what_assets_set():
     tree = ast.parse((Path(__file__).resolve().parents[1] / "tools/lo_check.py").read_text())
     consts = {n.targets[0].id: ast.literal_eval(n.value) for n in tree.body
               if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and n.targets[0].id.startswith("LO_")}
-    assert consts == {"LO_DOC_FONT": assets.LO_DOC_FONT, "LO_CHART": assets.LO_CHART, "LO_START": assets.LO_START}
+    assert consts == {"LO_DOC_FONT": assets.LO_DOC_FONT, "LO_CHART": assets.LO_CHART, "LO_START": assets.LO_START,
+                      "LO_PRODUCT": assets.LO_PRODUCT, "LO_FACTORIES": assets.LO_FACTORIES,
+                      "LO_BACKGROUND": assets.LO_BACKGROUND}

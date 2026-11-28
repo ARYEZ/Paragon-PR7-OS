@@ -231,8 +231,11 @@ LO_CONFIG = [Path(d) for d in os.environ.get(
     "PR7OS_LO_CONFIG", "/usr/share/libreoffice/share/config:/usr/lib/libreoffice/share/config").split(":")]
 LO_ICON_SETS = ("images_breeze.zip", "images_breeze_dark.zip", "images_breeze_svg.zip", "images_breeze_dark_svg.zip")
 LO_APPS = Path(os.environ.get("PR7OS_LO_APPS", "/usr/share/applications"))
-LO_MENU = {"libreoffice-writer.desktop": "writer", "libreoffice-calc.desktop": "calc",
-           "libreoffice-impress.desktop": "impress", "libreoffice-startcenter.desktop": "startcenter"}
+# menu entry -> (icon, name, what it is): Paragon Office's names (assets.LO_NAMES)
+LO_MENU = {"libreoffice-writer.desktop": ("writer", "PR7-WD", "Paragon Office documents"),
+           "libreoffice-calc.desktop": ("calc", "PR7-SH", "Paragon Office sheets"),
+           "libreoffice-impress.desktop": ("impress", "PR7-SL", "Paragon Office slides"),
+           "libreoffice-startcenter.desktop": ("startcenter", "PR7-OF", "Paragon Office")}
 VENV_PYTHON = os.environ.get("PR7OS_VENV_PYTHON", "/opt/paragon/venv/bin/python")
 
 
@@ -255,23 +258,38 @@ def libreoffice_icons() -> None:
             subprocess.run([VENV_PYTHON, str(SHARE / "lo_icons.py"), str(orig), str(target)], check=False)
 
 
+def menu_entry(original: str, icon: str, name: str, generic: str) -> str:
+    """A LibreOffice menu entry as Paragon Office's: in its [Desktop Entry] group our icon, name and description (the
+    translated Name[xx] / GenericName[xx] / Comment[xx] lines go, or Plasma would show LibreOffice's in other
+    languages); the rest (Exec, MimeType, its actions with their own names) as LibreOffice wrote it."""
+    out, main = [], False
+    for line in original.splitlines():
+        if line.startswith("["):
+            main = line.strip() == "[Desktop Entry]"
+            out.append(line)
+            if main:
+                out += [f"Name={name}", f"GenericName={generic}", f"Comment={generic}", f"Icon={icon}"]
+            continue
+        key = line.split("=", 1)[0].split("[", 1)[0].strip()
+        if main and key in ("Name", "GenericName", "Comment", "Icon", "X-GNOME-FullName"):
+            continue
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
 def libreoffice_menu() -> None:
-    """Writer, Calc, Impress and the start centre with Paragon icons in the menu: their entries set aside, copies with
-    our pictures in their place (everything else in them as LibreOffice wrote it)."""
+    """Writer, Calc, Impress and the start centre as PR7-WD, PR7-SH, PR7-SL and PR7-OF with Paragon icons in the menu
+    (and so on the taskbar, which takes a window's icon from its entry): their entries set aside, ours in place."""
     if not shutil.which("dpkg-divert"):
         return
-    for name, icon in LO_MENU.items():
-        target = LO_APPS / name
+    for entry, (icon, name, generic) in LO_MENU.items():
+        target = LO_APPS / entry
         if not _divert(target) or not _orig(target).exists():
             continue
-        lines = []
-        for line in _orig(target).read_text(encoding="utf-8").splitlines():
-            if line.startswith("Icon="):
-                line = f"Icon={LO_ART}/icons/{icon}.png"
-            lines.append(line)
+        text = menu_entry(_orig(target).read_text(encoding="utf-8"), f"{LO_ART}/icons/{icon}.png", name, generic)
         if target.is_symlink():
             target.unlink()
-        target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        target.write_text(text, encoding="utf-8")
 
 
 def libreoffice_back() -> None:

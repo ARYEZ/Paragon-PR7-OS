@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.7
+
+- **Paragon Office**: LibreOffice is now PR7-WD (documents, Writer), PR7-SH (sheets, Calc), PR7-SL (slides, Impress)
+  and PR7-OF (the suite's start centre). Their menu entries carry the new names and family icons ("7WD", "7SH", "7SL",
+  "7OF", drawn like every family app's), and so does the taskbar, which takes a window's icon from its entry. Window
+  titles read "Untitled 1 — Paragon Office PR7-WD". The splash says "Paragon Office · based on LibreOffice".
+- **The area round the page** is no longer the purple-grey LibreOffice works out from Plasma's colours: a deep wine
+  on OBSIDIAN and a pink pearl on AURORA, switching with the finish.
+- CI asks LibreOffice itself for the names and the background, and checks the menu entries are valid.
+
 ## 0.13.6
 
 - **LibreOffice's icons in the family's colours**: its Breeze icon sets (light and dark: LibreOffice picks them by

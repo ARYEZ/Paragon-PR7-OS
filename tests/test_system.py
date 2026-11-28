@@ -397,8 +397,10 @@ def test_libreoffice_icons_and_menu(tmp_path, monkeypatch):
         d.mkdir()
     lo_zip(config / "images_breeze.zip")
     (config / "images_breeze_dark.zip").symlink_to(config / "images_breeze.zip")   # a link: left alone
-    (apps / "libreoffice-writer.desktop").write_text("[Desktop Entry]\nName=LibreOffice Writer\nIcon=libreoffice-writer\n"
-                                                    "Exec=libreoffice --writer %U\n")
+    (apps / "libreoffice-writer.desktop").write_text(
+        "[Desktop Entry]\nName=LibreOffice Writer\nName[de]=LibreOffice Writer\nGenericName=Word Processor\n"
+        "Comment=Create and edit text\nIcon=libreoffice-writer\nExec=libreoffice --writer %U\n"
+        "Actions=NewDocument;\n\n[Desktop Action NewDocument]\nName=New Document\nExec=libreoffice --writer\n")
     db = tmp_path / "diversions"
     tool = tmp_path / "bin/dpkg-divert"
     tool.parent.mkdir()
@@ -429,6 +431,10 @@ esac
     assert ours.stat().st_mtime == stamp
     entry = (apps / "libreoffice-writer.desktop").read_text()
     assert f"Icon={art}/icons/writer.png" in entry and "Exec=libreoffice --writer %U" in entry
+    main, action = entry.split("[Desktop Action NewDocument]")
+    assert "Name=PR7-WD\n" in main and "GenericName=Paragon Office documents" in main
+    assert "LibreOffice" not in main and "Name[de]" not in main and main.count("Icon=") == 1
+    assert "Name=New Document" in action                               # its actions keep their own names
     mod.libreoffice_back()
     assert "Icon=libreoffice-writer" in (apps / "libreoffice-writer.desktop").read_text()
     assert not (config / "images_breeze.zip.paragon-orig").exists()

@@ -515,6 +515,16 @@ LO_CHART = ["#DE0639", "#F2781E", "#D9468C", "#FFB347", "#8A8A92", "#FF4F7B", "#
             "#FFA05C", "#4A4A52", "#C2185B"]
 LO_DOC_FONT = "Inter"
 LO_START = ("#141116", "#E8E8EA")     # the start page's thumbnail area: onyx, pearl text (dark in both finishes)
+LO_PRODUCT = "Paragon Office"        # LibreOffice's product name: window titles, About, its own dialogs' wording
+# each part's icon letters and name (menu entries and window titles: "Untitled 1 — Paragon Office PR7-WD")
+LO_NAMES = {"writer": ("WD", "PR7-WD"), "calc": ("SH", "PR7-SH"), "impress": ("SL", "PR7-SL"),
+            "startcenter": ("OF", "PR7-OF")}
+LO_FACTORIES = {"com.sun.star.text.TextDocument": "PR7-WD", "com.sun.star.text.GlobalDocument": "PR7-WD",
+                "com.sun.star.sheet.SpreadsheetDocument": "PR7-SH",
+                "com.sun.star.presentation.PresentationDocument": "PR7-SL"}
+# the area round the page (LibreOffice's AppBackground; its own is a grey worked out from Plasma's colours, which
+# read purple): AURORA (light) a pink pearl, OBSIDIAN (dark) a deep wine. LibreOffice picks by the finish itself.
+LO_BACKGROUND = ("#F1DDE2", "#24121A")
 LO_SPLASH = (640, 300)          # the splash's size at 1x; setup_look's progress bar is placed for it
 
 
@@ -524,6 +534,9 @@ def libreoffice_settings() -> str:
     fonts = "".join(f'<prop oor:name="{k}" oor:op="fuse"><value>{LO_DOC_FONT}</value></prop>'
                     for k in ("Standard", "Heading", "List", "Caption", "Index"))
     series = " ".join(str(int(c[1:], 16)) for c in LO_CHART)
+    factories = "".join(f'<node oor:name="{k}" oor:op="fuse"><prop oor:name="ooSetupFactoryUIName" oor:op="fuse">'
+                        f'<value>{v}</value></prop></node>' for k, v in LO_FACTORIES.items())
+    light, dark = (int(c[1:], 16) for c in LO_BACKGROUND)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<!-- Paragon PR7-OS: LibreOffice in the family look (paragon-pr7os-look) -->\n'
             '<oor:data xmlns:xs="http://www.w3.org/2001/XMLSchema" '
@@ -536,22 +549,74 @@ def libreoffice_settings() -> str:
             f'<prop oor:name="StartCenterThumbnailsBackgroundColor" oor:op="fuse"><value>{int(LO_START[0][1:], 16)}</value></prop>'
             f'<prop oor:name="StartCenterThumbnailsTextColor" oor:op="fuse"><value>{int(LO_START[1][1:], 16)}</value></prop>'
             '</node></node></oor:component-data>\n'
+            '<oor:component-data oor:name="Setup" oor:package="org.openoffice">'
+            f'<node oor:name="Product" oor:op="fuse"><prop oor:name="ooName" oor:op="fuse"><value>{LO_PRODUCT}</value>'
+            '</prop></node>'
+            f'<node oor:name="Office" oor:op="fuse"><node oor:name="Factories" oor:op="fuse">{factories}</node></node>'
+            '</oor:component-data>\n'
+            '<oor:component-data oor:name="UI" oor:package="org.openoffice.Office">'
+            '<node oor:name="ColorScheme" oor:op="fuse"><node oor:name="ColorSchemes" oor:op="fuse">'
+            '<node oor:name="COLOR_SCHEME_LIBREOFFICE_AUTOMATIC" oor:op="fuse"><node oor:name="AppBackground" oor:op="fuse">'
+            f'<prop oor:name="Light" oor:op="fuse"><value>{light}</value></prop>'
+            f'<prop oor:name="Dark" oor:op="fuse"><value>{dark}</value></prop>'
+            '</node></node></node></node></oor:component-data>\n'
             '<oor:component-data oor:name="Chart" oor:package="org.openoffice.Office">'
             '<node oor:name="DefaultColor" oor:op="fuse"><prop oor:name="Series" oor:op="fuse">'
             f'<value>{series}</value></prop></node></oor:component-data>\n'
             '</oor:data>\n')
 
 
-def libreoffice_icon(letter: str) -> QImage:
-    """A menu icon for LibreOffice's apps: an onyx tile, the letter in pearl, the family's gradient under it."""
-    img, p = new_image(256, 256)
+def libreoffice_icon(letters: str, n: int = 256) -> QImage:
+    """Paragon Office's icons ("7WD", "7SH", "7SL", "7OF"), drawn as every family app's: the PR7 letters on a
+    piano-black key with the family gradient's edge, the 7 in the gradient, the speed cuts through the letters."""
+    from PySide6.QtGui import QRegion, QTransform
+    img, p = new_image(n, n)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    path = QPainterPath()
-    path.addRoundedRect(QRectF(16, 16, 224, 224), 40, 40)
-    p.fillPath(path, colour("#141116"))
-    p.fillRect(QRectF(56, 196, 144, 10), theme.family_gradient(56, 0, 200, 0))
-    glyph = text_image(letter, 120, "#E8E8EA", 200, 150)
-    p.drawImage(28, 40, glyph)
+    r = QRectF(0, 0, n, n).adjusted(n * .04, n * .04, -n * .04, -n * .04)
+    rad = n * .2
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(theme.family_gradient(r.left(), 0, r.right(), 0, theme.NEON * 1.25))
+    p.drawRoundedRect(r, rad, rad)
+    face = r.adjusted(n * .05, n * .05, -n * .05, -n * .05)
+    g = QLinearGradient(face.topLeft(), face.bottomLeft())
+    g.setColorAt(0, colour("#1C1B20"))
+    g.setColorAt(1, colour("#060607"))
+    p.setBrush(g)
+    p.drawRoundedRect(face, rad * .75, rad * .75)
+    p.setBrush(QColor(255, 255, 255, 22))
+    p.save()
+    p.setClipRect(QRectF(face.left(), face.top(), face.width(), face.height() * .5))
+    p.drawRoundedRect(face, rad * .75, rad * .75)
+    p.restore()
+    shapes = [widgets.LETTERS[c] for c in letters]
+    width = .8 + sum(w + .1 for _, _, w in shapes)                  # 7, then a gap and each letter
+    h = min(face.height() * .42, face.width() * .84 / (width + widgets.SLANT))
+    w = (width + widgets.SLANT) * h
+    x0, y0 = face.center().x() - w / 2, face.center().y() - h / 2
+    seven, lpath = QPainterPath(), QPainterPath()
+    widgets._poly(seven, widgets.SEVEN_SHAPE, 0)
+    lpath.setFillRule(Qt.FillRule.OddEvenFill)
+    x = .9
+    for outline, holes, lw in shapes:
+        widgets._poly(lpath, outline, x)
+        for hole in holes:
+            widgets._poly(lpath, hole, x)
+        x += lw + .1
+    place = QTransform().translate(x0, y0).scale(h, h)
+    seven, lpath = place.map(widgets._lean().map(seven)), place.map(widgets._lean().map(lpath))
+    for ring in (3, 2, 1):
+        c = colour(theme.GLOW)
+        c.setAlphaF(.1 * (4 - ring))
+        p.setPen(QPen(c, h * .07 * ring, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(seven)
+    clip = QRegion(face.toAlignedRect())
+    for top, bottom in widgets.CUTS:
+        clip -= QRegion(QRectF(face.left(), y0 + h * top, face.width(), h * (bottom - top)).toAlignedRect())
+    p.setClipRegion(clip)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.fillPath(seven, theme.family_gradient(x0, 0, x0 + w * .5, 0))
+    p.fillPath(lpath, colour(theme.ON_DARK))
     p.end()
     return img
 
@@ -564,7 +629,7 @@ def libreoffice_splash(scale: int) -> QImage:
     p.fillRect(QRectF(0, 0, w, 4 * scale), theme.family_gradient(0, 0, w, 0))
     mark = mark_image(360 * scale, 70 * scale)
     p.drawImage(int((w - mark.width()) / 2), int(80 * scale), mark)
-    word = text_image("OFFICE  ·  LIBREOFFICE", 14 * scale, "#8A8A92", 480 * scale, 30 * scale, 4 * scale)
+    word = text_image("PARAGON OFFICE  ·  BASED ON LIBREOFFICE", 14 * scale, "#8A8A92", 480 * scale, 30 * scale, 4 * scale)
     p.drawImage(int((w - word.width()) / 2), int(172 * scale), word)
     p.end()
     return img
@@ -642,8 +707,8 @@ def build(root: Path) -> list[Path]:
     out.append(write(root, "usr/lib/libreoffice/share/registry/paragon.xcd", libreoffice_settings()))
     for name, scale in (("intro.png", 1), ("intro-highres.png", 2)):
         out.append(write(root, f"{share}/paragon/libreoffice/{name}", libreoffice_splash(scale)))
-    for name, letter in (("writer", "W"), ("calc", "C"), ("impress", "I"), ("startcenter", "O")):
-        out.append(write(root, f"{share}/paragon/libreoffice/icons/{name}.png", libreoffice_icon(letter)))
+    for name, (letters, _) in LO_NAMES.items():
+        out.append(write(root, f"{share}/paragon/libreoffice/icons/{name}.png", libreoffice_icon(letters)))
     out.append(write(root, f"{share}/paragon/lo_icons.py", (STATIC / "lo_icons.py").read_text(encoding="utf-8")))
     # boot splash (Plymouth)
     ply = f"{share}/plymouth/themes/paragon"

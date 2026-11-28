@@ -119,7 +119,14 @@ raise SystemExit(1 if bad or not seen else 0)
 PY
 grep -q '^Icon=/usr/share/paragon/libreoffice/icons/writer.png' /usr/share/applications/libreoffice-writer.desktop \
     || fail "Writer's menu icon isn't Paragon's"
-apt-get install -y -qq python3-uno > /dev/null
+grep -qx 'Name=PR7-WD' /usr/share/applications/libreoffice-writer.desktop || fail "Writer isn't called PR7-WD in the menu"
+grep -qx 'Name=PR7-OF' /usr/share/applications/libreoffice-startcenter.desktop || fail "the start centre isn't PR7-OF"
+apt-get install -y -qq python3-uno desktop-file-utils > /dev/null
+for e in writer calc impress startcenter; do        # no new mistakes in our entries (LibreOffice's own may have some)
+    ours=$(desktop-file-validate /usr/share/applications/libreoffice-$e.desktop 2>&1 | grep -c "error:" || true)
+    theirs=$(desktop-file-validate /usr/share/applications/libreoffice-$e.desktop.paragon-orig 2>&1 | grep -c "error:" || true)
+    [ "$ours" -le "$theirs" ] || { desktop-file-validate /usr/share/applications/libreoffice-$e.desktop; fail "$e's menu entry isn't valid"; }
+done
 python3 /work/tools/lo_check.py || fail "LibreOffice doesn't see PR7-OS's settings"
 # Steam's NVIDIA libraries: the service is on at every start (it does nothing here: no NVIDIA driver running)
 [ -L /etc/systemd/system/multi-user.target.wants/pr7os-remote-awake.service ] || fail "pr7os-remote-awake isn't enabled"
