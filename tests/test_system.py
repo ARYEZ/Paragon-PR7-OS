@@ -445,3 +445,44 @@ esac
     mod.libreoffice_back()
     assert "Icon=libreoffice-writer" in (apps / "libreoffice-writer.desktop").read_text()
     assert not (config / "images_breeze.zip.paragon-orig").exists()
+
+
+def test_remote_accounts_never_suspend_the_pc(tmp_path):
+    """The polkit rule: a <user>-remote account is refused every login1 sleep action (so Plasma never tries and nobody
+    is asked for a password); other accounts and other actions are left to logind (no answer)."""
+    import shutil
+    import subprocess
+    node = shutil.which("node") or shutil.which("nodejs")
+    if not node:
+        pytest.skip("no node to run the polkit rule")
+    rule = (STATIC / "system/49-paragon-remote-nosleep.rules").read_text()
+    script = tmp_path / "run.js"
+    script.write_text("""
+const rules = [];
+const polkit = {Result: {NO: "no", YES: "yes"}, addRule: f => rules.push(f)};
+""" + rule + """
+const cases = [
+  ["org.freedesktop.login1.suspend-multiple-sessions", "aryez-remote"],
+  ["org.freedesktop.login1.suspend", "aryez-remote"],
+  ["org.freedesktop.login1.hibernate", "aryez-remote"],
+  ["org.freedesktop.login1.hybrid-sleep", "aryez-remote"],
+  ["org.freedesktop.login1.suspend", "aryez"],
+  ["org.freedesktop.login1.suspend-multiple-sessions", "aryez"],
+  ["org.freedesktop.login1.power-off", "aryez-remote"],
+  ["org.freedesktop.login1.suspend", "remoteuser"],
+];
+for (const [id, user] of cases) {
+  const r = rules.map(f => f({id: id}, {user: user})).find(x => x !== undefined);
+  console.log(id + " " + user + " " + (r === undefined ? "-" : r));
+}
+""")
+    out = subprocess.run([node, str(script)], capture_output=True, text=True, check=True).stdout.split("\n")
+    got = dict((" ".join(line.split()[:2]), line.split()[2]) for line in out if line)
+    assert got["org.freedesktop.login1.suspend-multiple-sessions aryez-remote"] == "no"
+    assert got["org.freedesktop.login1.suspend aryez-remote"] == "no"
+    assert got["org.freedesktop.login1.hibernate aryez-remote"] == "no"
+    assert got["org.freedesktop.login1.hybrid-sleep aryez-remote"] == "no"
+    assert got["org.freedesktop.login1.suspend aryez"] == "-"                     # the owner sleeps the PC as before
+    assert got["org.freedesktop.login1.suspend-multiple-sessions aryez"] == "-"
+    assert got["org.freedesktop.login1.power-off aryez-remote"] == "-"            # only sleep is refused
+    assert got["org.freedesktop.login1.suspend remoteuser"] == "-"                # "-remote" at the end only

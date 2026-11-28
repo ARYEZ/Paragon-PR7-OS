@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.13.12
+
+- **No more password prompt after the remote desktop's lock screen.** When the remote session (`<you>-remote`) sat
+  idle, Plasma tried to put the PC to sleep; with your own session also signed in, Linux asks for an administrator's
+  password for that, so "Authentication is required to suspend the system while other users are logged in" waited
+  behind the lock screen. A system rule now says remote accounts never put the PC to sleep (it would cut the remote
+  connection anyway), so Plasma doesn't try. Your own account sleeps the PC as before.
+
 ## 0.13.11
 
 - **Paragon Office's templates**, in File > New > Templates as the "Paragon" group: a letter and a report for PR7-WD,

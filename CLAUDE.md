@@ -77,6 +77,9 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
 - **Remote account / controllers** (0.13.4): remote helper word `account` makes `<PKEXEC_UID's user>-remote`
   (useradd, chpasswd from stdin; never sudo); Welcome's REMOTE ACCOUNT asks twice (`ask_password`, tests answer) and
   writes the password to the helper's stdin (`_run(stdin=)`). `packages.RECOMMENDS` (system: steam-devices, contrib);
+  0.13.12: `etc/polkit-1/rules.d/49-paragon-remote-nosleep.rules` (system): login1 suspend / hibernate / hybrid-sleep
+  -> NO for users ending in -remote (their idle PowerDevil asked for the owner's password: suspend-multiple-sessions);
+  tests run the rule in node with a stand-in polkit.
   STEAM card's BIG PICTURE AT SIGN-IN = ~/.config/autostart/paragon-steam-bigpicture.desktop running `pr7os-steam
   --if-installed -bigpicture`.
 - **Remote desktop signed out / awake** (0.11.1): TURN ON runs `welcome.network_for_everyone` in the session (nmcli:

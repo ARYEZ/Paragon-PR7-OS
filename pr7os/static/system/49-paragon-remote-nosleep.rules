@@ -1,0 +1,11 @@
+// Paragon PR7-OS: remote desktop accounts (<user>-remote, made by Welcome's REMOTE ACCOUNT) never put the PC to sleep.
+// Sleeping would cut the remote connection itself; and while the owner's own session is also signed in, logind asks for
+// an administrator's password ("suspend the system while other users are logged in"), which a -remote account isn't:
+// the prompt waited behind the remote lock screen. With NO here, logind tells Plasma the account can't suspend, so
+// Plasma's power management doesn't try, and nobody is asked. Everyone else is left to logind's own rules.
+polkit.addRule(function (action, subject) {
+    if (/^org\.freedesktop\.login1\.(suspend|hibernate|hybrid-sleep|sleep)/.test(action.id) &&
+            /-remote$/.test(subject.user)) {
+        return polkit.Result.NO;
+    }
+});

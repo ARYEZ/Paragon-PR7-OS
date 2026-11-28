@@ -130,6 +130,8 @@ done
 python3 /work/tools/lo_check.py || fail "LibreOffice doesn't see PR7-OS's settings"
 # Steam's NVIDIA libraries: the service is on at every start (it does nothing here: no NVIDIA driver running)
 [ -L /etc/systemd/system/multi-user.target.wants/pr7os-remote-awake.service ] || fail "pr7os-remote-awake isn't enabled"
+grep -q 'subject.user' /etc/polkit-1/rules.d/49-paragon-remote-nosleep.rules \
+    || fail "the rule that keeps remote accounts from sleeping the PC isn't installed"
 [ -L /etc/systemd/system/multi-user.target.wants/pr7os-remote-desktop-firewall.service ] \
     || fail "pr7os-remote-desktop-firewall isn't enabled"
 systemctl is-enabled pr7os-flatpak-gl.service 2>/dev/null | grep -qx enabled \
