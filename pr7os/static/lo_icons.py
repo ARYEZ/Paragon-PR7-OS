@@ -45,7 +45,8 @@ def png(data: bytes) -> bytes:
     img = img.convert("RGBA")
     cache: dict[tuple[int, int, int], tuple[int, int, int]] = {}
     out = []
-    for r, g, b, a in img.getdata():
+    pixels = img.get_flattened_data() if hasattr(img, "get_flattened_data") else img.getdata()   # Pillow 14 drops getdata
+    for r, g, b, a in pixels:
         key = (r, g, b)
         if key not in cache:
             cache[key] = recolour(r, g, b)
