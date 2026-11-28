@@ -237,6 +237,10 @@ LO_MENU = {"libreoffice-writer.desktop": ("writer", "PR7-WD", "Paragon Office do
            "libreoffice-impress.desktop": ("impress", "PR7-SL", "Paragon Office slides"),
            "libreoffice-startcenter.desktop": ("startcenter", "PR7-OF", "Paragon Office")}
 VENV_PYTHON = os.environ.get("PR7OS_VENV_PYTHON", "/opt/paragon/venv/bin/python")
+OFFICE = "/usr/libexec/paragon/pr7os-office"     # sets PARAGON_FINISH (PR7-WD's texture) and starts LibreOffice
+# where LibreOffice looks for background pictures ($BRAND_BASE_DIR/share/gallery/backgrounds); may be a link on Debian
+LO_GALLERY = Path(os.environ.get("PR7OS_LO_GALLERY", "/usr/lib/libreoffice/share/gallery/backgrounds"))
+LO_TEXTURES = ("obsidian", "aurora")
 
 
 def libreoffice_icons() -> None:
@@ -273,6 +277,8 @@ def menu_entry(original: str, icon: str, name: str, generic: str) -> str:
         key = line.split("=", 1)[0].split("[", 1)[0].strip()
         if main and key in ("Name", "GenericName", "Comment", "Icon", "X-GNOME-FullName"):
             continue
+        if key == "Exec" and not line.startswith(f"Exec={OFFICE} "):      # every start, its actions' too
+            line = f"Exec={OFFICE} " + line[len("Exec="):]
         out.append(line)
     return "\n".join(out) + "\n"
 
@@ -292,6 +298,16 @@ def libreoffice_menu() -> None:
         target.write_text(text, encoding="utf-8")
 
 
+def libreoffice_textures() -> None:
+    """PR7-WD's textures where LibreOffice looks for background pictures (it takes no other folder); ours, by name."""
+    if not LO_GALLERY.is_dir():
+        return
+    for finish in LO_TEXTURES:
+        src = LO_ART / f"background-{finish}.png"
+        if src.exists():
+            shutil.copyfile(src, LO_GALLERY / f"paragon-{finish}.png")
+
+
 def libreoffice_back() -> None:
     if not shutil.which("dpkg-divert"):
         return
@@ -304,6 +320,8 @@ def libreoffice_back() -> None:
                 _undivert(folder / name)
     for name in LO_MENU:
         _undivert(LO_APPS / name)
+    for finish in LO_TEXTURES:
+        (LO_GALLERY / f"paragon-{finish}.png").unlink(missing_ok=True)
 
 
 # --------------------------------------------------------------------------- the account picture
@@ -474,6 +492,7 @@ def configure(strict: bool) -> None:
     libreoffice_look()
     libreoffice_icons()
     libreoffice_menu()
+    libreoffice_textures()
     skel_faces()
     faces()
     if shutil.which("plymouth-set-default-theme"):

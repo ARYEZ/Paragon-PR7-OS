@@ -121,6 +121,12 @@ grep -q '^Icon=/usr/share/paragon/libreoffice/icons/writer.png' /usr/share/appli
     || fail "Writer's menu icon isn't Paragon's"
 grep -qx 'Name=PR7-WD' /usr/share/applications/libreoffice-writer.desktop || fail "Writer isn't called PR7-WD in the menu"
 grep -qx 'Name=PR7-OF' /usr/share/applications/libreoffice-startcenter.desktop || fail "the start centre isn't PR7-OF"
+grep -q '^Exec=/usr/libexec/paragon/pr7os-office libreoffice' /usr/share/applications/libreoffice-writer.desktop \
+    || fail "PR7-WD doesn't start through pr7os-office"
+[ -x /usr/libexec/paragon/pr7os-office ] || fail "pr7os-office isn't there"
+for f in obsidian aurora; do
+    [ -s /usr/lib/libreoffice/share/gallery/backgrounds/paragon-$f.png ] || fail "PR7-WD's $f texture isn't where LibreOffice looks"
+done
 apt-get install -y -qq python3-uno desktop-file-utils > /dev/null
 for e in writer calc impress startcenter; do        # no new mistakes in our entries (LibreOffice's own may have some)
     ours=$(desktop-file-validate /usr/share/applications/libreoffice-$e.desktop 2>&1 | grep -c "error:" || true)

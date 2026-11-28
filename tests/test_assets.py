@@ -1,5 +1,6 @@
 """The generated theme files: family colours only, complete formats, references that exist, a working login."""
 import colorsys
+import os
 import json
 import re
 import sys
@@ -212,7 +213,7 @@ def test_libreoffice_settings_and_splash(built):
     """LibreOffice's system settings: documents in Inter (Bebas Neue has capitals only), charts in the family's
     colours; valid XML in LibreOffice's registry format; the splash at 1x and 2x."""
     import xml.etree.ElementTree as ET
-    from PySide6.QtGui import QImage
+    from PySide6.QtGui import QColor, QImage
     root, files = built
     xcd = root / "usr/lib/libreoffice/share/registry/paragon.xcd"
     tree = ET.parse(xcd)
@@ -233,12 +234,44 @@ def test_libreoffice_settings_and_splash(built):
                      "com.sun.star.text.GlobalDocument": ("writer", "PR7-WD"),
                      "com.sun.star.sheet.SpreadsheetDocument": ("calc", "PR7-SH"),
                      "com.sun.star.presentation.PresentationDocument": ("impress", "PR7-SL")}
-    back = {pr.get(oor + "name"): int(pr.find("value").text) for pr in comps["UI"].iter("prop")}
-    assert set(back) == {"Light", "Dark"}
-    for v in back.values():
+    ui = comps["UI"]
+    assert ui.find(".//prop[@%sname='CurrentColorScheme']/value" % oor).text == "Paragon"
+    schemes = {n.get(oor + "name"): n for n in ui.find(".//node[@%sname='ColorSchemes']" % oor)}
+    auto = {pr.get(oor + "name"): int(pr.find("value").text)
+            for pr in schemes["COLOR_SCHEME_LIBREOFFICE_AUTOMATIC"].iter("prop")}
+    assert set(auto) == {"Light", "Dark"}
+    for v in auto.values():
         assert family(v >> 16 & 255, v >> 8 & 255, v & 255), hex(v)
-    assert (back["Dark"] >> 16) < 64 < (back["Light"] >> 16)          # dark for OBSIDIAN, light for AURORA
-    start = {p.get(oor + "name"): int(p.find("value").text) for p in comps["Common"].iter("prop")}
+    assert (auto["Dark"] >> 16) < 64 < (auto["Light"] >> 16)          # dark for OBSIDIAN, light for AURORA
+    paragon = schemes["Paragon"]
+    assert paragon.get(oor + "op") == "replace"
+    entries = {n.get(oor + "name"): {pr.get(oor + "name"): pr.find("value").text for pr in n.iter("prop")}
+               for n in paragon}
+    assert entries["AppBackground"] == {"Light": str(auto["Light"]), "Dark": str(auto["Dark"]),
+                                        "BackgroundType": "true", "Bitmap": "paragon-${PARAGON_FINISH}.png;tiled"}
+    for k in ("DisabledTextColor", "InactiveTextColor"):
+        for v in entries[k].values():
+            v = int(v)
+            assert family(v >> 16 & 255, v >> 8 & 255, v & 255), hex(v)
+    theme_on = comps["Common"].find(".//prop[@%sname='LibreOfficeTheme']/value" % oor)
+    assert theme_on.text == "true"
+    for finish, ref in (("obsidian", "#24121A"), ("aurora", "#F1DDE2")):   # PR7-WD's textures: fine grain, family hue
+        tex = QImage(str(root / f"usr/share/paragon/libreoffice/background-{finish}.png"))
+        assert (tex.width(), tex.height()) == (256, 256)
+        px = [tex.pixelColor(x, y) for x in range(0, 256, 3) for y in range(0, 256, 3)]
+        for c in px:
+            assert family(c.red(), c.green(), c.blue()), (finish, c.name())
+        light = [c.lightnessF() for c in px]
+        assert abs(sum(light) / len(light) - QColor(ref).lightnessF()) < .02
+        assert max(light) - min(light) > .02                            # a grain, not a flat colour
+        edge = sum(abs(tex.pixelColor(0, y).lightnessF() - tex.pixelColor(255, y).lightnessF()) for y in range(256))
+        inner = sum(abs(tex.pixelColor(100, y).lightnessF() - tex.pixelColor(101, y).lightnessF()) for y in range(256))
+        assert edge < inner * 1.5                                       # seamless: the wrap is like any other step
+    shim = (root / "usr/share/icons/breeze_dark/index.theme").read_text()
+    assert "Inherits=breeze-dark" in shim and "Hidden=true" in shim
+    start = {p.get(oor + "name"): int(p.find("value").text) for p in comps["Common"].iter("prop")
+             if p.get(oor + "name").startswith("StartCenter")}
+    assert len(start) == 2
     for v in start.values():
         assert family(v >> 16 & 255, v >> 8 & 255, v & 255), hex(v)
     for name in ("writer", "calc", "impress", "startcenter"):
@@ -270,4 +303,22 @@ def test_lo_check_asks_for_what_assets_set():
               if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and n.targets[0].id.startswith("LO_")}
     assert consts == {"LO_DOC_FONT": assets.LO_DOC_FONT, "LO_CHART": assets.LO_CHART, "LO_START": assets.LO_START,
                       "LO_PRODUCT": assets.LO_PRODUCT, "LO_FACTORIES": assets.LO_FACTORIES,
-                      "LO_BACKGROUND": assets.LO_BACKGROUND}
+                      "LO_BACKGROUND": assets.LO_BACKGROUND, "LO_SCHEME": assets.LO_SCHEME,
+                      "LO_BITMAP": assets.LO_BITMAP}
+
+
+def test_office_launcher_sets_the_finish(built, tmp_path):
+    """pr7os-office starts the program it's given with PARAGON_FINISH from the family's finish (OBSIDIAN by default)."""
+    import subprocess
+    root, _ = built
+    launcher = root / "usr/libexec/paragon/pr7os-office"
+    assert launcher.stat().st_mode & 0o111
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path)}
+    run = lambda: subprocess.run([str(launcher), "sh", "-c", 'echo "$PARAGON_FINISH"'], env=env, capture_output=True,
+                                 text=True, check=True).stdout.strip()
+    assert run() == "obsidian"                                          # nothing chosen yet
+    (tmp_path / ".config/paragon").mkdir(parents=True)
+    (tmp_path / ".config/paragon/family-finish").write_text("AURORA\n")
+    assert run() == "aurora"
+    (tmp_path / ".config/paragon/family-finish").write_text("obsidian")
+    assert run() == "obsidian"

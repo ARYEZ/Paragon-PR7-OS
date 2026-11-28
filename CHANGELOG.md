@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.8
+
+- **PR7-WD's texture behind the page**: a fine wine-and-onyx grain on OBSIDIAN, a pink-pearl grain on AURORA, in place
+  of the flat colour. LibreOffice can only show a picture there in Writer, and it restarts the picture at every strip
+  it repaints, so the texture is fine grain where those restarts can't show (the desktop wallpaper itself would tear
+  into strips while scrolling). PR7-SH and PR7-SL keep 0.13.7's colours.
+- It needs LibreOffice's theme switch, which PR7-OS now turns on with a theme of its own, "Paragon": colours it doesn't
+  set come from Plasma's, disabled text is the family's dim colour, and a small hidden icon theme makes LibreOffice's
+  name for Breeze Dark ("breeze_dark") lead to Debian's (`breeze-dark`), so its Qt icons stay right on OBSIDIAN.
+- The menu entries start LibreOffice through `pr7os-office`, which tells it the family's finish, so the texture
+  matches it. A finish switch shows in PR7-WD the next time LibreOffice starts.
+- CI asks LibreOffice for the theme, the picture's name and where that name leads for AURORA.
+
 ## 0.13.7
 
 - **Paragon Office**: LibreOffice is now PR7-WD (documents, Writer), PR7-SH (sheets, Calc), PR7-SL (slides, Impress)

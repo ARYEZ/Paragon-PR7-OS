@@ -430,11 +430,23 @@ esac
     mod.libreoffice_icons()                                             # nothing new from LibreOffice: not redone
     assert ours.stat().st_mtime == stamp
     entry = (apps / "libreoffice-writer.desktop").read_text()
-    assert f"Icon={art}/icons/writer.png" in entry and "Exec=libreoffice --writer %U" in entry
+    assert f"Icon={art}/icons/writer.png" in entry and "libreoffice --writer %U" in entry
     main, action = entry.split("[Desktop Action NewDocument]")
     assert "Name=PR7-WD\n" in main and "GenericName=Paragon Office documents" in main
     assert "LibreOffice" not in main and "Name[de]" not in main and main.count("Icon=") == 1
     assert "Name=New Document" in action                               # its actions keep their own names
+    assert "Exec=/usr/libexec/paragon/pr7os-office libreoffice --writer %U" in main     # PR7-WD's texture follows
+    assert "Exec=/usr/libexec/paragon/pr7os-office libreoffice --writer\n" in action
+    assert mod.menu_entry(entry, "x", "PR7-WD", "y").count("pr7os-office") == 2          # never wrapped twice
+    (art / "background-obsidian.png").write_bytes(b"dark")
+    (art / "background-aurora.png").write_bytes(b"light")
+    gallery = tmp_path / "gallery"
+    gallery.mkdir()
+    monkeypatch.setattr(mod, "LO_GALLERY", gallery)
+    mod.libreoffice_textures()
+    assert (gallery / "paragon-obsidian.png").read_bytes() == b"dark"
+    assert (gallery / "paragon-aurora.png").read_bytes() == b"light"
     mod.libreoffice_back()
+    assert not list(gallery.iterdir())                                  # ours gone, LibreOffice's folder left
     assert "Icon=libreoffice-writer" in (apps / "libreoffice-writer.desktop").read_text()
     assert not (config / "images_breeze.zip.paragon-orig").exists()
