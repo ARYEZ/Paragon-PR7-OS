@@ -529,27 +529,7 @@ LO_MODULES = {"com.sun.star.text.TextDocument": "writer", "com.sun.star.text.Glo
 # the area round the page (LibreOffice's AppBackground; its own is a grey worked out from Plasma's colours, which
 # read purple): AURORA (light) a pink pearl, OBSIDIAN (dark) a deep wine. LibreOffice picks by the finish itself.
 LO_BACKGROUND = ("#F1DDE2", "#24121A")
-# PR7-WD's texture behind the page: LibreOffice's theme "Paragon" (its experimental UI theme switch; colours it leaves
-# unset come from Plasma's) names one picture for both finishes, so the name carries a bootstrap variable LibreOffice
-# reads from the environment; pr7os-office (the menu entries' launcher) sets it from the family's finish. LibreOffice
-# looks only in $BRAND_BASE_DIR/share/gallery/backgrounds (setup_look copies them there) and tiles from each repainted
-# strip's corner, so the picture is fine grain, where that restart can't show (only Writer draws one at all).
-LO_SCHEME = "Paragon"
-LO_BITMAP = "paragon-${PARAGON_FINISH}.png;tiled"
-LO_DISABLED = ("#6B6569", "#8A8A92")    # disabled text (AURORA, OBSIDIAN): the colour schemes' inactive text
 LO_SPLASH = (640, 300)          # the splash's size at 1x; setup_look's progress bar is placed for it
-
-
-OFFICE_LAUNCHER = """#!/bin/sh
-# Paragon Office: starts LibreOffice with PARAGON_FINISH set from the family's finish, so PR7-WD's texture behind the
-# page (paragon-${PARAGON_FINISH}.png, LibreOffice's theme "Paragon") is the finish's. The menu entries run it.
-f="${XDG_CONFIG_HOME:-$HOME/.config}/paragon/family-finish"
-finish=$(tr -d '[:space:]' < "$f" 2>/dev/null | tr '[:upper:]' '[:lower:]')
-[ "$finish" = aurora ] || finish=obsidian
-PARAGON_FINISH=$finish
-export PARAGON_FINISH
-exec "$@"
-"""
 
 
 def libreoffice_settings() -> str:
@@ -559,10 +539,6 @@ def libreoffice_settings() -> str:
                     for k in ("Standard", "Heading", "List", "Caption", "Index"))
     series = " ".join(str(int(c[1:], 16)) for c in LO_CHART)
     light, dark = (int(c[1:], 16) for c in LO_BACKGROUND)
-    dl, dd = (int(c[1:], 16) for c in LO_DISABLED)
-    disabled = "".join(f'<node oor:name="{k}"><prop oor:name="Light"><value>{dl}</value></prop>'
-                       f'<prop oor:name="Dark"><value>{dd}</value></prop></node>'
-                       for k in ("DisabledTextColor", "InactiveTextColor"))
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<!-- Paragon PR7-OS: LibreOffice in the family look (paragon-pr7os-look) -->\n'
             '<oor:data xmlns:xs="http://www.w3.org/2001/XMLSchema" '
@@ -571,8 +547,6 @@ def libreoffice_settings() -> str:
             '<oor:component-data oor:name="Writer" oor:package="org.openoffice.Office">'
             f'<node oor:name="DefaultFont" oor:op="fuse">{fonts}</node></oor:component-data>\n'
             '<oor:component-data oor:name="Common" oor:package="org.openoffice.Office">'
-            '<node oor:name="Appearance" oor:op="fuse">'
-            '<prop oor:name="LibreOfficeTheme" oor:op="fuse"><value>true</value></prop></node>'
             '<node oor:name="Help" oor:op="fuse"><node oor:name="StartCenter" oor:op="fuse">'
             f'<prop oor:name="StartCenterThumbnailsBackgroundColor" oor:op="fuse"><value>{int(LO_START[0][1:], 16)}</value></prop>'
             f'<prop oor:name="StartCenterThumbnailsTextColor" oor:op="fuse"><value>{int(LO_START[1][1:], 16)}</value></prop>'
@@ -582,19 +556,11 @@ def libreoffice_settings() -> str:
             '</prop></node>'
             '</oor:component-data>\n'
             '<oor:component-data oor:name="UI" oor:package="org.openoffice.Office">'
-            '<node oor:name="ColorScheme" oor:op="fuse">'
-            f'<prop oor:name="CurrentColorScheme" oor:op="fuse"><value>{LO_SCHEME}</value></prop>'
-            '<node oor:name="ColorSchemes" oor:op="fuse">'
+            '<node oor:name="ColorScheme" oor:op="fuse"><node oor:name="ColorSchemes" oor:op="fuse">'
             '<node oor:name="COLOR_SCHEME_LIBREOFFICE_AUTOMATIC" oor:op="fuse"><node oor:name="AppBackground" oor:op="fuse">'
             f'<prop oor:name="Light" oor:op="fuse"><value>{light}</value></prop>'
             f'<prop oor:name="Dark" oor:op="fuse"><value>{dark}</value></prop>'
-            '</node></node>'
-            f'<node oor:name="{LO_SCHEME}" oor:op="replace"><node oor:name="AppBackground">'
-            f'<prop oor:name="Light"><value>{light}</value></prop><prop oor:name="Dark"><value>{dark}</value></prop>'
-            '<prop oor:name="BackgroundType"><value>true</value></prop>'
-            f'<prop oor:name="Bitmap"><value>{LO_BITMAP}</value></prop></node>'
-            f'{disabled}</node>'
-            '</node></node></oor:component-data>\n'
+            '</node></node></node></node></oor:component-data>\n'
             '<oor:component-data oor:name="Chart" oor:package="org.openoffice.Office">'
             '<node oor:name="DefaultColor" oor:op="fuse"><prop oor:name="Series" oor:op="fuse">'
             f'<value>{series}</value></prop></node></oor:component-data>\n'
@@ -615,23 +581,6 @@ def libreoffice_names(module: str) -> str:
             '<oor:component-data oor:name="Setup" oor:package="org.openoffice">'
             f'<node oor:name="Office" oor:op="fuse"><node oor:name="Factories" oor:op="fuse">{nodes}</node></node>'
             '</oor:component-data>\n</oor:data>\n')
-
-
-def libreoffice_texture(finish: str, n: int = 256) -> QImage:
-    """PR7-WD's texture behind the page: fine grain round LO_BACKGROUND's colour for the finish, seamless (the soft
-    pass wraps round the edges), the same every build (seeded). Lightness only varies, so the hue stays the family's."""
-    import random
-    base = colour(LO_BACKGROUND[1] if finish == "obsidian" else LO_BACKGROUND[0])
-    h, s_, l, _ = base.getHslF()
-    rnd = random.Random(f"paragon-{finish}")
-    raw = [rnd.uniform(-1, 1) for _ in range(n * n)]
-    soft = [(raw[y * n + x] * 4 + raw[y * n + (x + 1) % n] + raw[y * n + (x - 1) % n]
-             + raw[((y + 1) % n) * n + x] + raw[((y - 1) % n) * n + x]) / 8 for y in range(n) for x in range(n)]
-    amp = .06 if finish == "obsidian" else .045
-    img = QImage(n, n, QImage.Format.Format_RGB32)
-    for i, v in enumerate(soft):
-        img.setPixelColor(i % n, i // n, QColor.fromHslF(h, s_, max(0., min(1., l + v * amp))))
-    return img
 
 
 def libreoffice_icon(letters: str, n: int = 256) -> QImage:
@@ -780,15 +729,6 @@ def build(root: Path) -> list[Path]:
     for name, (letters, _) in LO_NAMES.items():
         out.append(write(root, f"{share}/paragon/libreoffice/icons/{name}.png", libreoffice_icon(letters)))
     out.append(write(root, f"{share}/paragon/lo_icons.py", (STATIC / "lo_icons.py").read_text(encoding="utf-8")))
-    for finish in ("obsidian", "aurora"):
-        out.append(write(root, f"{share}/paragon/libreoffice/background-{finish}.png", libreoffice_texture(finish)))
-    office = write(root, "usr/libexec/paragon/pr7os-office", OFFICE_LAUNCHER)
-    office.chmod(0o755)
-    out.append(office)
-    # LibreOffice's theme names Qt's icon theme "breeze_dark"; Debian's is "breeze-dark": a hidden one that inherits it
-    out.append(write(root, f"{share}/icons/breeze_dark/index.theme",
-                     "[Icon Theme]\nName=Breeze Dark (LibreOffice)\nComment=LibreOffice's name for Breeze Dark\n"
-                     "Inherits=breeze-dark\nDirectories=\nHidden=true\n"))
     # boot splash (Plymouth)
     ply = f"{share}/plymouth/themes/paragon"
     for f in ("paragon.plymouth", "paragon.script"):

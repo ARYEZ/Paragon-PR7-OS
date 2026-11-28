@@ -21,8 +21,6 @@ LO_FACTORIES = {"com.sun.star.text.TextDocument": "PR7-WD", "com.sun.star.text.G
                 "com.sun.star.sheet.SpreadsheetDocument": "PR7-SH",
                 "com.sun.star.presentation.PresentationDocument": "PR7-SL"}
 LO_BACKGROUND = ("#F1DDE2", "#24121A")
-LO_SCHEME = "Paragon"
-LO_BITMAP = "paragon-${PARAGON_FINISH}.png;tiled"
 
 
 def node(ctx, path: str):
@@ -38,10 +36,9 @@ def read(ctx, path: str, prop: str):
 
 def main() -> int:
     profile = tempfile.mkdtemp(prefix="lo-profile-")
-    env = dict(os.environ, PARAGON_FINISH="aurora")                    # as pr7os-office sets it
     office = subprocess.Popen(["soffice", "--headless", "--invisible", "--norestore", "--nologo",
                                f"-env:UserInstallation=file://{profile}", "--accept=pipe,name=pr7oscheck;urp;"],
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     local = uno.getComponentContext()
     resolver = local.ServiceManager.createInstanceWithContext("com.sun.star.bridge.UnoUrlResolver", local)
     ctx = None
@@ -80,24 +77,6 @@ def main() -> int:
     got = tuple(int(back.getPropertyValue(k)) & 0xFFFFFF for k in ("Light", "Dark"))
     if got != tuple(int(c[1:], 16) for c in LO_BACKGROUND):
         problems.append(f"the background round the page is {[hex(v) for v in got]}")
-    if read(ctx, "/org.openoffice.Office.Common/Appearance", "LibreOfficeTheme") is not True:
-        problems.append("LibreOffice's theme switch is off")
-    if read(ctx, "/org.openoffice.Office.UI/ColorScheme", "CurrentColorScheme") != LO_SCHEME:
-        problems.append(f"the colour scheme isn't {LO_SCHEME!r}")
-    schemes = node(ctx, "/org.openoffice.Office.UI/ColorScheme/ColorSchemes")
-    if not schemes.hasByName(LO_SCHEME):
-        problems.append(f"there's no scheme {LO_SCHEME!r} (LibreOffice would fall back to Automatic)")
-    else:
-        app = schemes.getByName(LO_SCHEME).getByName("AppBackground")
-        if app.getPropertyValue("BackgroundType") is not True or app.getPropertyValue("Bitmap") != LO_BITMAP:
-            problems.append(f"PR7-WD's texture isn't set: {app.getPropertyValue('Bitmap')!r}")
-        # what LibreOffice reads: $BRAND_BASE_DIR/share/gallery/backgrounds/<name>, the name's ${...} from the environment
-        expander = ctx.getValueByName("/singletons/com.sun.star.util.theMacroExpander")
-        name = LO_BITMAP.split(";")[0]
-        url = expander.expandMacros("$BRAND_BASE_DIR/share/gallery/backgrounds/" + name)
-        path = uno.fileUrlToSystemPath(url)
-        if not path.endswith("/paragon-aurora.png") or not os.path.exists(path):
-            problems.append(f"PR7-WD's texture for AURORA isn't where LibreOffice looks: {path}")
     if read(ctx, "/org.openoffice.Office.Common/Misc", "SymbolStyle") != "auto":
         problems.append("the icon set isn't chosen automatically (Breeze / Breeze Dark with the finish)")
     office.terminate()
@@ -109,7 +88,7 @@ def main() -> int:
         print("FAILED:", p)
     if not problems:
         print("LibreOffice sees PR7-OS's settings: Paragon Office's names, documents in Inter, family chart "
-              "colours, the start page, the background round the page, PR7-WD's texture")
+              "colours, the start page, the background round the page")
     return 1 if problems else 0
 
 

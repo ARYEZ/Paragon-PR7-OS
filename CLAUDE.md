@@ -110,15 +110,9 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   COLOR_SCHEME_LIBREOFFICE_AUTOMATIC (LO_BACKGROUND; a bitmap there needs LibreOffice's experimental UI theme with a
   full scheme, not used). `setup_look.menu_entry` rewrites the [Desktop Entry] group only (Name PR7-WD/SH/SL/OF, no
   translated names); `assets.libreoffice_icon(letters)` draws "7WD" etc. from `widgets.LETTERS`.
-  0.13.8, PR7-WD's texture: Common/Appearance/LibreOfficeTheme = true, CurrentColorScheme = LO_SCHEME ("Paragon",
-  a ColorSchemes element: AppBackground BackgroundType true + Bitmap LO_BITMAP "paragon-${PARAGON_FINISH}.png;tiled",
-  Disabled/InactiveTextColor = LO_DISABLED; unset entries = Plasma's StyleSettings; Qt 6 fills the palette roles
-  LibreOffice's QtCustomStyle leaves out from Plasma's). The bitmap is read from $BRAND_BASE_DIR/share/gallery/
-  backgrounds only (setup_look.libreoffice_textures copies background-<finish>.png there as paragon-<finish>.png),
-  macro-expanded (${VAR} = environment), tiled from each repaint's corner (sw DrawAppBackgroundBitmap; Writer only):
-  hence fine seamless grain (`assets.libreoffice_texture`). `usr/libexec/paragon/pr7os-office` sets PARAGON_FINISH from
-  ~/.config/paragon/family-finish; menu_entry prefixes every Exec with it. `usr/share/icons/breeze_dark` (Hidden,
-  Inherits=breeze-dark): LibreOffice's theme sets Qt's icon theme to "breeze_dark".
+  0.13.8 tried a texture behind PR7-WD's page (LibreOffice's theme switch + a gallery bitmap, Writer only, tiled from
+  each repaint's corner); the owner didn't like the grain and 0.13.9 went back to the colour (`libreoffice_leftovers`
+  removes its gallery files). Don't offer the picture again: the colour is the choice.
 - **The lock screen** is Plasma's shell package (org.kde.plasma.desktop/contents/lockscreen), not the global theme,
   and its QML unlocks the session: `pr7os/static/lockscreen.py` (run by hook 0200) only restyles it with anchored edits
   (ParagonClock instead of Breeze's Clock; the password field's / unlock key's backgrounds; UserDelegate's gradient

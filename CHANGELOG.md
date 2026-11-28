@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.9
+
+- **PR7-WD back to 0.13.7's look**: the solid deep wine around the page on OBSIDIAN and pink pearl on AURORA. 0.13.8's
+  grain is gone, and with it LibreOffice's theme switch, the `pr7os-office` launcher and the `breeze_dark` icon theme:
+  LibreOffice starts from the menu exactly as in 0.13.7.
+- The two texture pictures 0.13.8 copied into LibreOffice's backgrounds folder are removed by the update.
+
 ## 0.13.8
 
 - **PR7-WD's texture behind the page**: a fine wine-and-onyx grain on OBSIDIAN, a pink-pearl grain on AURORA, in place
