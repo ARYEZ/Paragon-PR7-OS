@@ -273,7 +273,10 @@ def aurorae(finish: str) -> dict[str, str]:
         return "".join(out)
 
     defs = f'<defs><linearGradient id="fam" x1="0" y1="0" x2="1" y2="0">{_stops()}</linearGradient></defs>'
-    deco = (f'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80">{defs}'
+    # Plasma tiles a frame's edge pieces unless the SVG has hint-stretch-borders: tiled, the 8 px top piece repeated its
+    # whole gradient every 8 px (a dashed red / orange line); stretched, the thread is one gradient across the window
+    stretch = '<rect id="hint-stretch-borders" x="0" y="0" width="1" height="1" fill="none"/>'
+    deco = (f'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80">{defs}{stretch}'
             + frame("decoration", bar, True) + frame("decoration-inactive", bar_in, False) + "</svg>\n")
 
     def button(glyph: str, close: bool = False) -> str:

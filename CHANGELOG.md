@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.10
+
+- **The line along the top of every active window** is one smooth red-to-orange gradient again. It showed as a dashed
+  red / orange line because Plasma repeated the 8-pixel top piece of the window frame, gradient and all, across the
+  window; the frame now tells Plasma to stretch its edges instead (`hint-stretch-borders`).
+
 ## 0.13.9
 
 - **PR7-WD back to 0.13.7's look**: the solid deep wine around the page on OBSIDIAN and pink pearl on AURORA. 0.13.8's

@@ -98,6 +98,23 @@ def test_the_window_decoration(built, finish):
     for button in ("close", "minimize", "maximize", "restore"):
         ids = {e.get("id") for e in ET.parse(d / f"{button}.svg").iter() if e.get("id")}
         assert {"active-center", "hover-center", "pressed-center", "inactive-center"} <= ids, button
+    assert "hint-stretch-borders" in ids or "hint-stretch-borders" in (d / "decoration.svg").read_text()
+    if finish == "Obsidian":                                            # the thread: one gradient across the window
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QColor, QImage, QPainter
+        from PySide6.QtSvg import QSvgRenderer
+        svg = QSvgRenderer(str(d / "decoration.svg"))
+        img = QImage(800, 36, QImage.Format.Format_ARGB32)
+        img.fill(0)
+        painter = QPainter(img)
+        svg.render(painter, "decoration-top", QRectF(0, 0, 800, 36))  # stretched, as Plasma now draws it
+        painter.end()
+        hues = [img.pixelColor(x, 0) for x in range(4, 800, 4)]
+        reds = [c.red() for c in hues]
+        greens = [c.green() for c in hues]
+        assert greens[-1] > greens[0] + 40                              # red at the left, orange at the right
+        assert all(b >= a - 3 for a, b in zip(greens, greens[1:]))      # never back to red: no repeats, no dashes
+        assert min(reds) > 150
     assert "url(#fam)" in (d / "close.svg").read_text()                 # the gradient close key
     rc = (d / f"Paragon-{finish}rc").read_text()
     assert "TitleAlignment=Center" in rc and "ButtonHeight=22" in rc
