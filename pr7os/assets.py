@@ -23,7 +23,7 @@ from pathlib import Path
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
 
-from . import theme, widgets
+from . import office_templates, theme, widgets
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"                 # QML, scripts and templates written by hand (no colours of their own)
@@ -532,6 +532,7 @@ LO_MODULES = {"com.sun.star.text.TextDocument": "writer", "com.sun.star.text.Glo
 # the area round the page (LibreOffice's AppBackground; its own is a grey worked out from Plasma's colours, which
 # read purple): AURORA (light) a pink pearl, OBSIDIAN (dark) a deep wine. LibreOffice picks by the finish itself.
 LO_BACKGROUND = ("#F1DDE2", "#24121A")
+LO_TEMPLATES = "/usr/share/paragon/libreoffice/templates"   # Paragon Office's templates ("Paragon" group)
 LO_SPLASH = (640, 300)          # the splash's size at 1x; setup_look's progress bar is placed for it
 
 
@@ -550,6 +551,8 @@ def libreoffice_settings() -> str:
             '<oor:component-data oor:name="Writer" oor:package="org.openoffice.Office">'
             f'<node oor:name="DefaultFont" oor:op="fuse">{fonts}</node></oor:component-data>\n'
             '<oor:component-data oor:name="Common" oor:package="org.openoffice.Office">'
+            '<node oor:name="Misc" oor:op="fuse">'
+            '<prop oor:name="ShowTipOfTheDay" oor:op="fuse"><value>false</value></prop></node>'
             '<node oor:name="Help" oor:op="fuse"><node oor:name="StartCenter" oor:op="fuse">'
             f'<prop oor:name="StartCenterThumbnailsBackgroundColor" oor:op="fuse"><value>{int(LO_START[0][1:], 16)}</value></prop>'
             f'<prop oor:name="StartCenterThumbnailsTextColor" oor:op="fuse"><value>{int(LO_START[1][1:], 16)}</value></prop>'
@@ -564,6 +567,10 @@ def libreoffice_settings() -> str:
             f'<prop oor:name="Light" oor:op="fuse"><value>{light}</value></prop>'
             f'<prop oor:name="Dark" oor:op="fuse"><value>{dark}</value></prop>'
             '</node></node></node></node></oor:component-data>\n'
+            '<oor:component-data oor:name="Paths" oor:package="org.openoffice.Office">'
+            '<node oor:name="Paths" oor:op="fuse"><node oor:name="Template" oor:op="fuse">'
+            f'<node oor:name="InternalPaths" oor:op="fuse"><node oor:name="file://{LO_TEMPLATES}" oor:op="fuse"/>'
+            '</node></node></node></oor:component-data>\n'
             '<oor:component-data oor:name="Chart" oor:package="org.openoffice.Office">'
             '<node oor:name="DefaultColor" oor:op="fuse"><prop oor:name="Series" oor:op="fuse">'
             f'<value>{series}</value></prop></node></oor:component-data>\n'
@@ -732,6 +739,9 @@ def build(root: Path) -> list[Path]:
     for name, (letters, _) in LO_NAMES.items():
         out.append(write(root, f"{share}/paragon/libreoffice/icons/{name}.png", libreoffice_icon(letters)))
     out.append(write(root, f"{share}/paragon/lo_icons.py", (STATIC / "lo_icons.py").read_text(encoding="utf-8")))
+    # Paragon Office's templates: a folder in a template path is a group in File > New > Templates
+    for name, make in office_templates.TEMPLATES.items():
+        out.append(write(root, f"{LO_TEMPLATES.lstrip('/')}/Paragon/{name}", make()))
     # boot splash (Plymouth)
     ply = f"{share}/plymouth/themes/paragon"
     for f in ("paragon.plymouth", "paragon.script"):

@@ -113,6 +113,12 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   0.13.8 tried a texture behind PR7-WD's page (LibreOffice's theme switch + a gallery bitmap, Writer only, tiled from
   each repaint's corner); the owner didn't like the grain and 0.13.9 went back to the colour (`libreoffice_leftovers`
   removes its gallery files). Don't offer the picture again: the colour is the choice.
+  0.13.11: `pr7os/office_templates.py` (no Qt) writes the ODF templates (letter, report .ott, budget .ots, slides .otp;
+  zip with `mimetype` stored first) to LO_TEMPLATES/Paragon; paragon.xcd adds file://LO_TEMPLATES to
+  Office.Paths/Paths/Template/InternalPaths (a folder in a template path = a group in the template picker) and
+  Common/Misc/ShowTipOfTheDay = false. Impress: a master's background is its "<master>-background" presentation style.
+  lo_check opens each template (AsTemplate) and checks Heading 1 / the budget's header and sums / the master.
+  Check locally: this container has LibreOffice 24.2 (`soffice --convert-to pdf`; its schema lacks 25.2's Light/Dark).
 - **The lock screen** is Plasma's shell package (org.kde.plasma.desktop/contents/lockscreen), not the global theme,
   and its QML unlocks the session: `pr7os/static/lockscreen.py` (run by hook 0200) only restyles it with anchored edits
   (ParagonClock instead of Breeze's Clock; the password field's / unlock key's backgrounds; UserDelegate's gradient

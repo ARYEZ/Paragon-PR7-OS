@@ -235,7 +235,7 @@ def test_libreoffice_settings_and_splash(built):
     tree = ET.parse(xcd)
     oor = "{http://openoffice.org/2001/registry}"
     comps = {c.get(oor + "name"): c for c in tree.getroot() if c.tag == oor + "component-data"}
-    assert set(comps) == {"Writer", "Chart", "Common", "Setup", "UI"}
+    assert set(comps) == {"Writer", "Chart", "Common", "Setup", "UI", "Paths"}
     names = {n.get(oor + "name"): n.find(".//value").text for n in comps["Setup"].iter("node")
              if n.find("prop") is not None}
     assert names == {"Product": "Paragon Office"}
@@ -255,7 +255,9 @@ def test_libreoffice_settings_and_splash(built):
     for v in back.values():
         assert family(v >> 16 & 255, v >> 8 & 255, v & 255), hex(v)
     assert (back["Dark"] >> 16) < 64 < (back["Light"] >> 16)          # dark for OBSIDIAN, light for AURORA
-    start = {p.get(oor + "name"): int(p.find("value").text) for p in comps["Common"].iter("prop")}
+    start = {p.get(oor + "name"): int(p.find("value").text) for p in comps["Common"].iter("prop")
+             if p.get(oor + "name").startswith("StartCenter")}
+    assert len(start) == 2
     for v in start.values():
         assert family(v >> 16 & 255, v >> 8 & 255, v & 255), hex(v)
     for name in ("writer", "calc", "impress", "startcenter"):
@@ -287,4 +289,7 @@ def test_lo_check_asks_for_what_assets_set():
               if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and n.targets[0].id.startswith("LO_")}
     assert consts == {"LO_DOC_FONT": assets.LO_DOC_FONT, "LO_CHART": assets.LO_CHART, "LO_START": assets.LO_START,
                       "LO_PRODUCT": assets.LO_PRODUCT, "LO_FACTORIES": assets.LO_FACTORIES,
-                      "LO_BACKGROUND": assets.LO_BACKGROUND}
+                      "LO_BACKGROUND": assets.LO_BACKGROUND, "LO_TEMPLATES": assets.LO_TEMPLATES}
+    from pr7os import office_templates as t
+    src = (Path(__file__).resolve().parents[1] / "tools/lo_check.py").read_text()
+    assert f"RED, ONYX, NIGHT = 0x{t.RED[1:]}, 0x{t.ONYX[1:]}, 0x{t.NIGHT[1:]}" in src

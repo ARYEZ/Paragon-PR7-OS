@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.11
+
+- **Paragon Office's templates**, in File > New > Templates as the "Paragon" group: a letter and a report for PR7-WD,
+  a budget sheet for PR7-SH and a slide master for PR7-SL. In Inter with the family's colours: red headings and rules,
+  an onyx header row in the budget (Difference and Total work themselves out, negatives in red), dark slides with the
+  family gradient as a thin bar at the foot. The letter and report have click-to-fill fields and today's date.
+- **No Tip of the Day box** when LibreOffice starts.
+- (The Save / Open dialogs are already Plasma's own, in the family colours: nothing to change there.)
+- CI opens each template in LibreOffice and checks its styles, the budget's sums and the slides' master.
+
 ## 0.13.10
 
 - **The line along the top of every active window** is one smooth red-to-orange gradient again. It showed as a dashed

@@ -21,6 +21,9 @@ LO_FACTORIES = {"com.sun.star.text.TextDocument": "PR7-WD", "com.sun.star.text.G
                 "com.sun.star.sheet.SpreadsheetDocument": "PR7-SH",
                 "com.sun.star.presentation.PresentationDocument": "PR7-SL"}
 LO_BACKGROUND = ("#F1DDE2", "#24121A")
+LO_TEMPLATES = "/usr/share/paragon/libreoffice/templates"
+# what each template must carry once LibreOffice has opened it (office_templates' colours)
+RED, ONYX, NIGHT = 0xDE0639, 0x141116, 0x0C0A0D
 
 
 def node(ctx, path: str):
@@ -32,6 +35,55 @@ def node(ctx, path: str):
 
 def read(ctx, path: str, prop: str):
     return node(ctx, path).getPropertyValue(prop)
+
+
+def templates(ctx, problems: list[str]) -> None:
+    """Paragon Office's templates: in a template path, opened by LibreOffice as templates, their styles as written."""
+    paths = ctx.ServiceManager.createInstanceWithContext("com.sun.star.util.PathSettings", ctx)
+    if f"file://{LO_TEMPLATES}" not in paths.getPropertyValue("Template_internal"):
+        problems.append(f"{LO_TEMPLATES} isn't one of LibreOffice's template folders")
+    desktop = ctx.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
+    folder = os.path.join(LO_TEMPLATES, "Paragon")
+
+    def load(name: str):
+        hidden, template = PropertyValue(), PropertyValue()
+        hidden.Name, hidden.Value = "Hidden", True
+        template.Name, template.Value = "AsTemplate", True
+        return desktop.loadComponentFromURL(uno.systemPathToFileUrl(os.path.join(folder, name)), "_blank", 0,
+                                            (hidden, template))
+    for name in ("Paragon Letter.ott", "Paragon Report.ott"):
+        doc = load(name)
+        if doc is None:
+            problems.append(f"LibreOffice couldn't open {name}")
+            continue
+        h1 = doc.StyleFamilies.getByName("ParagraphStyles").getByName("Heading 1")
+        if int(h1.CharColor) & 0xFFFFFF != RED or h1.CharFontName != LO_DOC_FONT:
+            problems.append(f"{name}: Heading 1 is {h1.CharFontName} {int(h1.CharColor) & 0xFFFFFF:06X}")
+        doc.close(True)
+    doc = load("Paragon Budget.ots")
+    if doc is None:
+        problems.append("LibreOffice couldn't open Paragon Budget.ots")
+    else:
+        sheet = doc.Sheets.getByIndex(0)
+        if int(sheet.getCellRangeByName("A4").CellBackColor) & 0xFFFFFF != ONYX:
+            problems.append("Paragon Budget.ots: the header row isn't onyx")
+        sheet.getCellRangeByName("B5").setValue(100)
+        sheet.getCellRangeByName("C5").setValue(130)
+        doc.calculateAll()
+        if sheet.getCellRangeByName("D5").getValue() != -30 or sheet.getCellRangeByName("D13").getValue() != -30:
+            problems.append("Paragon Budget.ots: Difference / Total don't work out")
+        doc.close(True)
+    doc = load("Paragon Slides.otp")
+    if doc is None:
+        problems.append("LibreOffice couldn't open Paragon Slides.otp")
+    else:
+        master = doc.DrawPages.getByIndex(0).MasterPage
+        fill = master.Background
+        if master.Name != "Paragon" or fill is None or int(fill.FillColor) & 0xFFFFFF != NIGHT:
+            problems.append(f"Paragon Slides.otp: the master {master.Name!r} isn't Paragon's onyx")
+        if doc.DrawPages.getCount() != 2:
+            problems.append("Paragon Slides.otp doesn't start with its two slides")
+        doc.close(True)
 
 
 def main() -> int:
@@ -77,6 +129,12 @@ def main() -> int:
     got = tuple(int(back.getPropertyValue(k)) & 0xFFFFFF for k in ("Light", "Dark"))
     if got != tuple(int(c[1:], 16) for c in LO_BACKGROUND):
         problems.append(f"the background round the page is {[hex(v) for v in got]}")
+    if read(ctx, "/org.openoffice.Office.Common/Misc", "ShowTipOfTheDay") is not False:
+        problems.append("the Tip of the Day box still opens")
+    try:
+        templates(ctx, problems)
+    except Exception as e:                                              # a template LibreOffice chokes on
+        problems.append(f"the templates: {type(e).__name__}: {e}")
     if read(ctx, "/org.openoffice.Office.Common/Misc", "SymbolStyle") != "auto":
         problems.append("the icon set isn't chosen automatically (Breeze / Breeze Dark with the finish)")
     office.terminate()
@@ -88,7 +146,7 @@ def main() -> int:
         print("FAILED:", p)
     if not problems:
         print("LibreOffice sees PR7-OS's settings: Paragon Office's names, documents in Inter, family chart "
-              "colours, the start page, the background round the page")
+              "colours, the start page, the background round the page, no Tip of the Day, the Paragon templates")
     return 1 if problems else 0
 
 
