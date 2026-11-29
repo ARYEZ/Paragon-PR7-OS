@@ -335,6 +335,29 @@ def catalogue_files() -> list[tuple[str, str]]:
     return found
 
 
+STALE = 24 * 3600
+
+
+def flatpak_catalogue_stale(now: float | None = None) -> bool:
+    """Flathub's catalogue missing, or older than a day (Flatpak only fetches it when asked: Discover used to)."""
+    import time
+    now = now or time.time()
+    files = [p for p, how in catalogue_files() if how.startswith("flatpak:")]
+    if not files:
+        return True
+    return now - max(os.path.getmtime(p) for p in files) > STALE
+
+
+def refresh_flatpak_catalogue(run=subprocess.run) -> bool:
+    """`flatpak update --appstream`: every remote's catalogue fetched again (no password: Flatpak's own polkit rules
+    let the signed-in person do it)."""
+    try:
+        return run(["flatpak", "update", "--appstream", "--noninteractive"], capture_output=True, text=True,
+                   timeout=600).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def merge(apps: list[App]) -> dict[str, App]:
     """One entry per app: Debian's text first (the PC's own language of packaging), both sources kept."""
     out: dict[str, App] = {}

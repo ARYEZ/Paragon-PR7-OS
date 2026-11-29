@@ -518,6 +518,7 @@ class UpdatesPage(ui.Page):
                 pass
             return found
         if fetch:
+            self.win.refresh_catalogues()
             self.win.jobs.add(Job("REFRESHING THE LISTS", ["pkexec", core.HELPER, "refresh"],
                                   lambda ok: ui.background(work, self._show)))
         else:
@@ -611,6 +612,12 @@ class Window(ui.AppWindow):
         self.loader = load
         self.read_installed()
         ui.background(self.loader, self._loaded)
+        if core.flatpak_catalogue_stale():              # Flathub's catalogue, fetched again once a day (then re-read)
+            self.refresh_catalogues()
+
+    def refresh_catalogues(self):
+        ui.background(lambda: core.refresh_flatpak_catalogue(self.query),
+                      lambda ok: ok is True and ui.background(self.loader, self._loaded))
 
     # ---- the catalogue and what's installed
     def _loaded(self, apps):

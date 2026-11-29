@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.7
+
+- PR7-SW fetches Flathub's catalogue itself (once a day, and with CHECK NOW): Discover used to, and with it out of
+  the menu Flathub's apps didn't show. No password: Flatpak lets you refresh its catalogues.
+
 ## 0.14.6
 
 - **PR7-SS, the family's settings.** Display (your screens as they sit: drag to arrange, resolution, refresh rate,

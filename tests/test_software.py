@@ -236,3 +236,14 @@ def test_the_root_helper(tmp_path):
     assert "remove -y libkf6foo" not in (tmp_path / "apt.log").read_text()
     good = helper(tmp_path, "remove", "keepassxc", removes="Remv keepassxc [2.7]\\n")
     assert good.returncode == 0 and "remove -y keepassxc" in (tmp_path / "apt.log").read_text()
+
+
+def test_flathub_catalogue_is_fetched_when_stale(catalogue, tmp_path):
+    """Nobody else fetches Flathub's catalogue now that Discover is hidden: PR7-SW does, when it's over a day old."""
+    import time
+    files = [p for p, how in catalogue.catalogue_files() if how.startswith("flatpak:")]
+    assert files and not catalogue.flatpak_catalogue_stale()
+    assert catalogue.flatpak_catalogue_stale(time.time() + 2 * 86400)
+    tools = Tools()
+    catalogue.refresh_flatpak_catalogue(tools)
+    assert tools.calls[-1] == ["flatpak", "update", "--appstream", "--noninteractive"]

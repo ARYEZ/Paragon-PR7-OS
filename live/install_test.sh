@@ -188,6 +188,8 @@ python3 -c "import json; d = json.load(open('/tmp/ss.json')); assert d['ok'] and
 pr7-sw --selftest /tmp/sw.json || { cat /tmp/sw.json; fail "pr7-sw --selftest failed"; }
 python3 -c "import json; d = json.load(open('/tmp/sw.json')); assert d['ok'] and d['debian'] > 300, d" \
     || { cat /tmp/sw.json; fail "PR7-SW didn't read Debian's catalogue"; }
+python3 -c "import json; d = json.load(open('/tmp/sw.json')); assert d['flathub'] > 100, d" \
+    || { cat /tmp/sw.json; fail "PR7-SW didn't fetch and read Flathub's catalogue"; }
 echo "PR7-SW: $(python3 -c "import json; d = json.load(open('/tmp/sw.json')); print(d['debian'], 'Debian apps,', d['flathub'], 'from Flathub,', d['family'], 'family apps')")"
 PR7OS_SIMULATE=1 /usr/libexec/paragon/pr7os-software-helper install keepassxc > /tmp/swh.log 2>&1 \
     || { tail -20 /tmp/swh.log; fail "the software helper couldn't (simulate) an install"; }
