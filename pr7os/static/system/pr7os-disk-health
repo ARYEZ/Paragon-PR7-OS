@@ -1,0 +1,151 @@
+#!/usr/bin/python3
+"""Paragon PR7-OS disk health: drives warn before they die (their own SMART health reports, read by smartctl).
+
+    pr7os-disk-health check     as root, daily (pr7os-disk-health.timer): every drive's report summed up in
+                                /var/lib/paragon/disk-health.json (readable by everyone: models and health only)
+    pr7os-disk-health notify    as you, at sign-in and daily: a notification when a drive is failing or wearing out,
+                                once for each new problem (remembered in ~/.config/paragon/disk-health-told)
+    pr7os-disk-health show      what the summary says (the terminal; Welcome reads the same file)
+
+A drive is FAILING when it says so itself (its SMART status, or an NVMe critical warning), and WORN when it has moved
+bad sectors aside, has sectors it can't read, logged media errors, or used 90% of its rated life. Drives without a
+health report (most USB sticks) are left out. Standard library only (Debian's python3).
+"""
+import datetime
+import json
+import os
+import subprocess
+import sys
+
+SMARTCTL = os.environ.get("PR7OS_SMARTCTL", "smartctl")
+STATE = os.environ.get("PR7OS_DISK_HEALTH", "/var/lib/paragon/disk-health.json")
+WORN_PCT = 90
+# ATA attributes that count sectors going bad: id -> how it's said
+ATA_BAD = {5: "{n} bad sectors moved aside", 197: "{n} sectors waiting to be re-read",
+           198: "{n} sectors that can't be read"}
+
+
+def smart(args: list[str]) -> dict:
+    try:
+        out = subprocess.run([SMARTCTL, "-j", *args], capture_output=True, text=True, timeout=120).stdout
+        return json.loads(out or "{}")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+
+
+def judge(report: dict) -> tuple[str, list[str]]:
+    """("ok" | "worn" | "failing" | "unknown", reasons) from one drive's `smartctl -j -a` report."""
+    status = (report.get("smart_status") or {}).get("passed")
+    nvme = report.get("nvme_smart_health_information_log") or {}
+    table = (report.get("ata_smart_attributes") or {}).get("table") or []
+    if status is None and not nvme and not table:
+        return "unknown", []
+    failing, worn = [], []
+    if status is False:
+        failing.append("the drive reports that it is failing")
+    if nvme:
+        if nvme.get("critical_warning"):
+            failing.append("the drive reports a critical warning")
+        used = int(nvme.get("percentage_used") or 0)
+        if used >= WORN_PCT:
+            worn.append(f"{used}% of its rated life used")
+        errors = int(nvme.get("media_errors") or 0)
+        if errors:
+            worn.append(f"{errors} media errors")
+    for row in table:
+        said = ATA_BAD.get(row.get("id"))
+        n = int(((row.get("raw") or {}).get("value")) or 0)
+        if said and n > 0:
+            worn.append(said.format(n=n))
+    if failing:
+        return "failing", failing + worn
+    return ("worn", worn) if worn else ("ok", [])
+
+
+def check() -> int:
+    drives = []
+    for dev in smart(["--scan"]).get("devices", []):
+        name, kind = dev.get("name"), dev.get("type")
+        if not name:
+            continue
+        report = smart(["-a", name] + (["-d", kind] if kind else []))
+        state, why = judge(report)
+        if state == "unknown":
+            continue
+        drives.append({"device": name, "model": report.get("model_name") or name, "state": state, "why": why,
+                       "temperature": (report.get("temperature") or {}).get("current")})
+    summary = {"checked": datetime.datetime.now().astimezone().isoformat(timespec="seconds"), "drives": drives}
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE + ".part", "w", encoding="utf-8") as fh:
+        json.dump(summary, fh, indent=1)
+    os.chmod(STATE + ".part", 0o644)
+    os.replace(STATE + ".part", STATE)
+    print(view(summary))
+    return 0
+
+
+def load() -> dict:
+    try:
+        with open(STATE, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def view(summary: dict) -> str:
+    drives = summary.get("drives") or []
+    if not drives:
+        return "No drive health report yet."
+    lines = []
+    for d in drives:
+        word = {"ok": "healthy", "worn": "WEARING OUT", "failing": "FAILING"}.get(d.get("state"), d.get("state"))
+        why = f" ({'; '.join(d['why'])})" if d.get("why") else ""
+        lines.append(f"{d.get('model')}: {word}{why}")
+    return "\n".join(lines)
+
+
+def told_file() -> str:
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "paragon", "disk-health-told")
+
+
+def notify() -> int:
+    """One notification for each problem not told before (a drive that gets worse is told again)."""
+    bad = [d for d in load().get("drives", []) if d.get("state") in ("worn", "failing")]
+    keys = {f"{d.get('model')}|{d.get('state')}|{';'.join(d.get('why', []))}" for d in bad}
+    try:
+        with open(told_file(), encoding="utf-8") as fh:
+            told = set(fh.read().splitlines())
+    except OSError:
+        told = set()
+    new = [d for d in bad if f"{d.get('model')}|{d.get('state')}|{';'.join(d.get('why', []))}" not in told]
+    for d in new:
+        title = (f"The drive {d.get('model')} is failing" if d.get("state") == "failing"
+                 else f"The drive {d.get('model')} is wearing out")
+        body = "; ".join(d.get("why", [])) + ". Copy what matters off it now (PR7-BK), and plan a new drive."
+        subprocess.run([os.environ.get("PR7OS_NOTIFY", "notify-send"), "-a", "Paragon PR7-OS", "-i", "drive-harddisk",
+                        "-u", "critical", title, body], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    os.makedirs(os.path.dirname(told_file()), exist_ok=True)
+    with open(told_file(), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(sorted(keys)))                 # a problem that's gone is forgotten (told again if it returns)
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    word = argv[0] if argv else ""
+    if word == "check":
+        if os.geteuid() != 0 and not os.environ.get("PR7OS_SMARTCTL"):
+            print("check needs administrator rights (the timer runs it as root)")
+            return 1
+        return check()
+    if word == "notify":
+        return notify()
+    if word == "show":
+        print(view(load()))
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

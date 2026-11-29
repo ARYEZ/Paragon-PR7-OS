@@ -1,6 +1,7 @@
 """The system package's setup (firewall once, Flathub) and the look's account picture, run for real against a
 stand-in root with stand-in ufw / flatpak commands that record what they were asked."""
 import importlib.util
+import sys
 import os
 from pathlib import Path
 
@@ -39,7 +40,8 @@ def test_the_firewall_is_set_up_once_and_then_left_to_you(system):
     assert mod.main(["configure"]) == 0
     calls = log.read_text().splitlines()
     assert calls[:2] == ["ufw default deny incoming", "ufw default allow outgoing"]
-    assert "ufw allow 22/tcp comment SSH" in calls and "ufw allow 1714:1764/udp comment KDE Connect" in calls
+    assert "ufw allow 22/tcp comment SSH" in calls
+    assert "ufw allow 1714:1764/udp comment KDE Connect" not in calls     # the phone: home networks only (below)
     assert "ufw --force enable" in calls
     assert "ENABLED=yes" in (root / "etc/ufw/ufw.conf").read_text() and "LOGLEVEL=low" in (root / "etc/ufw/ufw.conf").read_text()
     assert "flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo" in calls
@@ -178,7 +180,7 @@ def test_remote_desktop_from_home_networks_only_once(system):
     (root / "var/lib/paragon").mkdir(parents=True)
     (root / "var/lib/paragon/firewall-configured").write_text("yours\n")      # an installed PC: firewall set up long ago
     mod.main(["configure"])
-    calls = [c for c in log.read_text().splitlines() if c.startswith("ufw")]
+    calls = [c for c in log.read_text().splitlines() if c.startswith("ufw") and "3389" in c]
     assert calls == [f"ufw allow from {net} to any port 3389 proto tcp comment Remote desktop (home)"
                      for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]   # never "allow 3389" from anywhere
     log.write_text("")
@@ -189,7 +191,10 @@ def test_remote_desktop_from_home_networks_only_once(system):
 def test_the_flatpak_nvidia_service_is_switched_on(system):
     mod, root, log = system
     mod.main(["configure"])
-    assert "systemctl enable pr7os-flatpak-gl.service pr7os-remote-desktop-firewall.service pr7os-remote-awake.service pr7os-greeter-check.service" in log.read_text().splitlines()
+    calls = log.read_text().splitlines()
+    assert ("systemctl enable pr7os-flatpak-gl.service pr7os-remote-desktop-firewall.service pr7os-remote-awake.service "
+            "pr7os-greeter-check.service pr7os-disk-health.timer") in calls
+    assert "systemctl --global enable pr7os-disk-health-notify.timer" in calls      # every account's drive warnings
 
 
 def test_at_start_up_the_remote_desktop_rules_are_retried_until_in(system, tmp_path):
@@ -201,6 +206,23 @@ def test_at_start_up_the_remote_desktop_rules_are_retried_until_in(system, tmp_p
     bad.write_text(f'#!/bin/sh\necho "ufw $*" >> "{log}"\n')
     assert mod.main(["remote-desktop"]) == 0                         # the next start: all three, then never again
     assert (root / "var/lib/paragon/remote-desktop-allowed").exists()
+    assert (root / "var/lib/paragon/phone-link-home").exists()        # the phone's home rules on the same retries
+
+
+def test_the_phone_from_home_networks_only_once(system):
+    """KDE Connect: home networks' rules in first, then PR7-OS's old from-anywhere ones out; once."""
+    mod, root, log = system
+    (root / "var/lib/paragon").mkdir(parents=True)
+    (root / "var/lib/paragon/firewall-configured").write_text("yours\n")
+    (root / "var/lib/paragon/remote-desktop-allowed").write_text("yours\n")      # your PC: both done long ago
+    mod.main(["configure"])
+    calls = [c for c in log.read_text().splitlines() if c.startswith("ufw")]
+    home = [f"ufw allow from {net} to any port 1714:1764 proto {p} comment KDE Connect (home)"
+            for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16") for p in ("tcp", "udp")]
+    assert calls == home + ["ufw delete allow 1714:1764/tcp", "ufw delete allow 1714:1764/udp"]
+    log.write_text("")
+    mod.main(["configure"])
+    assert not any(c.startswith("ufw") for c in log.read_text().splitlines())    # then it's yours
 
 
 def test_awake_while_someone_is_connected(tmp_path, monkeypatch):
@@ -486,3 +508,83 @@ for (const [id, user] of cases) {
     assert got["org.freedesktop.login1.suspend-multiple-sessions aryez"] == "-"
     assert got["org.freedesktop.login1.power-off aryez-remote"] == "-"            # only sleep is refused
     assert got["org.freedesktop.login1.suspend remoteuser"] == "-"                # "-remote" at the end only
+
+
+def load_disk_health():
+    import importlib.machinery
+    loader = importlib.machinery.SourceFileLoader("pr7os_disk_health", str(STATIC / "system/pr7os-disk-health"))
+    spec = importlib.util.spec_from_loader("pr7os_disk_health", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+DRIVES = {
+    "/dev/nvme0": {"model_name": "Samsung 980", "smart_status": {"passed": True}, "temperature": {"current": 38},
+                   "nvme_smart_health_information_log": {"critical_warning": 0, "percentage_used": 4, "media_errors": 0}},
+    "/dev/nvme1": {"model_name": "Old NVMe", "smart_status": {"passed": True},
+                   "nvme_smart_health_information_log": {"critical_warning": 0, "percentage_used": 93, "media_errors": 0}},
+    "/dev/sda": {"model_name": "WD Blue", "smart_status": {"passed": True}, "ata_smart_attributes": {"table": [
+        {"id": 5, "raw": {"value": 8}}, {"id": 9, "raw": {"value": 20000}}, {"id": 197, "raw": {"value": 0}}]}},
+    "/dev/sdb": {"model_name": "USB stick"},                           # no health report: left out
+}
+
+
+def stand_in_smartctl(tmp_path, drives):
+    import json as _json
+    data = tmp_path / "drives.json"
+    data.write_text(_json.dumps(drives))
+    tool = tmp_path / "smartctl"
+    tool.write_text(f"""#!{sys.executable}
+import json, sys
+drives = json.load(open({str(data)!r}))
+args = sys.argv[1:]
+if "--scan" in args:
+    print(json.dumps({{"devices": [{{"name": n, "type": "nvme" if "nvme" in n else "sat"}} for n in drives]}}))
+else:
+    print(json.dumps(drives[args[args.index("-a") + 1]]))
+""")
+    tool.chmod(0o755)
+    return tool
+
+
+def test_disk_health_reads_every_drive(tmp_path, monkeypatch):
+    mod = load_disk_health()
+    assert mod.judge({"smart_status": {"passed": False}})[0] == "failing"
+    assert mod.judge({"nvme_smart_health_information_log": {"critical_warning": 4}})[0] == "failing"
+    assert mod.judge({"nvme_smart_health_information_log": {"media_errors": 2, "percentage_used": 10}}) == (
+        "worn", ["2 media errors"])
+    assert mod.judge({}) == ("unknown", [])
+    monkeypatch.setattr(mod, "SMARTCTL", str(stand_in_smartctl(tmp_path, DRIVES)))
+    monkeypatch.setattr(mod, "STATE", str(tmp_path / "state/disk-health.json"))
+    assert mod.check() == 0
+    summary = mod.load()
+    got = {d["model"]: (d["state"], d["why"]) for d in summary["drives"]}
+    assert got == {"Samsung 980": ("ok", []), "Old NVMe": ("worn", ["93% of its rated life used"]),
+                   "WD Blue": ("worn", ["8 bad sectors moved aside"])}
+    assert oct((tmp_path / "state/disk-health.json").stat().st_mode & 0o777) == "0o644"   # Welcome reads it as you
+    assert "Old NVMe: WEARING OUT (93% of its rated life used)" in mod.view(summary)
+
+
+def test_disk_health_tells_each_problem_once(tmp_path, monkeypatch):
+    mod = load_disk_health()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    log = tmp_path / "notified"
+    note = tmp_path / "notify-send"
+    note.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
+    note.chmod(0o755)
+    monkeypatch.setenv("PR7OS_NOTIFY", str(note))
+    monkeypatch.setattr(mod, "SMARTCTL", str(stand_in_smartctl(tmp_path, DRIVES)))
+    monkeypatch.setattr(mod, "STATE", str(tmp_path / "disk-health.json"))
+    mod.check()
+    mod.notify()
+    first = log.read_text()
+    assert "The drive Old NVMe is wearing out" in first and "The drive WD Blue is wearing out" in first
+    assert "Samsung" not in first
+    mod.notify()
+    assert log.read_text() == first                                   # nothing new: nothing said
+    worse = dict(DRIVES, **{"/dev/sda": {"model_name": "WD Blue", "smart_status": {"passed": False}}})
+    monkeypatch.setattr(mod, "SMARTCTL", str(stand_in_smartctl(tmp_path, worse)))
+    mod.check()
+    mod.notify()
+    assert log.read_text().count("The drive WD Blue is failing") == 1   # worse: told again

@@ -1,6 +1,8 @@
 [Unit]
-Description=Paragon PR7-OS: remote desktop (port 3389) from home networks only, once
-ConditionPathExists=!/var/lib/paragon/remote-desktop-allowed
+Description=Paragon PR7-OS: remote desktop (3389) and your phone (KDE Connect) from home networks only, once
+# either one still to do (| makes these "any of")
+ConditionPathExists=|!/var/lib/paragon/remote-desktop-allowed
+ConditionPathExists=|!/var/lib/paragon/phone-link-home
 After=ufw.service
 
 [Service]

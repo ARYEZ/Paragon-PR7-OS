@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.2
+
+- **Drive health warnings.** Every drive's own health report (SMART) is checked daily. When one says it's failing,
+  or is wearing out (sectors moved aside or unreadable, media errors, 90% of an SSD's rated life used), you get a
+  notification once for that problem, and Welcome's new DRIVES card says it in orange, while there's still time to
+  copy your files off.
+- **PHONE in Welcome** (KDE Connect, installed now): pair your phone to send files both ways, see its notifications
+  here, and use it as a remote for the TV. Its network ports are open to home networks only now (before, PR7-OS's
+  firewall let them in from anywhere; those two rules are replaced on your PC once).
+- **SECURITY in Welcome**: whether the firewall is on, when Debian's automatic security updates last ran, and a
+  RESTART key when an update (a new kernel) needs one.
+- **NIGHT LIGHT in Welcome**: Plasma's own night light, on or off, from sunset or a set hour, in a warm 3500 K.
+
 ## 0.14.1
 
 - **DISPLAY in Welcome**: what your screen runs at (for example "HDMI-A-2: 1920 × 1080 at 60 Hz, text at 100%"),

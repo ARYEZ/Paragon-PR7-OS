@@ -95,6 +95,16 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   the newest failed or > STALE_DAYS). The cards sit in a QScrollArea. What's new: pr7os_update `notes` / `news` /
   `seen` (~/.config/paragon/seen-version; first run only remembers), `pr7os-update --whats-new` (autostart) starts
   `whats_new.py` only with news; the look ships usr/share/paragon/CHANGELOG.md.
+- **0.14.2**: `static/system/pr7os-disk-health` (stdlib): `check` (root, pr7os-disk-health.timer in SERVICES) runs
+  `smartctl -j --scan` / `-a`, `judge` (smart_status.passed, NVMe critical_warning / percentage_used >= 90 /
+  media_errors, ATA 5 / 197 / 198) -> /var/lib/paragon/disk-health.json (0644); `notify` (user timer, enabled
+  --global by setup_system's USER_TIMERS) tells each new problem once (~/.config/paragon/disk-health-told). Welcome:
+  DRIVES (`drives_view`), SECURITY (`security_view`: /etc/ufw/ufw.conf ENABLED, apt's unattended-upgrades-stamp,
+  /run/reboot-required or a newer /boot/vmlinuz; PR7OS_ROOT in tests; RESTART = org.kde.Shutdown logoutAndReboot),
+  PHONE (`kdeconnect-cli -a --name-only`, kdeconnect-app), NIGHT LIGHT (kwinrc [NightColor] via kwriteconfig6 --notify
+  + KWin reconfigure; names from KWin 6.3's nightlightsettings.kcfg). Firewall: KDE Connect 1714-1764 from
+  HOME_NETWORKS only (`phone_link`, marker phone-link-home; deletes the old from-anywhere rules; retried by
+  pr7os-remote-desktop-firewall.service, whose Conditions are |-ORed). System Depends + smartmontools, kdeconnect.
 - **Remote desktop signed out / awake** (0.11.1): TURN ON runs `welcome.network_for_everyone` in the session (nmcli:
   active Wi-Fi / Ethernet -> connection.permissions "", an agent-owned Wi-Fi psk read with -s and stored with
   psk-flags 0); `static/system/pr7os-remote-awake` (+ .service, enabled by setup_system) holds `systemd-inhibit

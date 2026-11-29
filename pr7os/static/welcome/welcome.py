@@ -439,6 +439,138 @@ def backups_view(now=None) -> tuple[str, bool, bool]:
     return f"Last backup {when_words(when.isoformat(), now)} (\"{name}\"): it worked.", False, True
 
 
+# ---------------------------------------------------------------- NIGHT LIGHT: Plasma's own (kwinrc [NightColor])
+NIGHT_STARTS = (("SUNSET", ""), ("FROM 19:00", "1900"), ("FROM 20:00", "2000"), ("FROM 21:00", "2100"),
+                ("FROM 22:00", "2200"))
+NIGHT_TEMPERATURE = 3500            # warm, not orange (Plasma's own default is 4500)
+NIGHT_MORNING = "0630"
+
+
+def night_light(run=subprocess.run) -> tuple[bool, str]:
+    """(on, start): start is "" for sunset (Plasma's Automatic mode) or "HHMM" (its Times mode)."""
+    def read(key: str, default: str) -> str:
+        try:
+            return run(["kreadconfig6", "--file", "kwinrc", "--group", "NightColor", "--key", key, "--default",
+                        default], capture_output=True, text=True, timeout=10).stdout.strip() or default
+        except (OSError, subprocess.SubprocessError):
+            return default
+    on = read("Active", "false") == "true"
+    start = read("EveningBeginFixed", "1800") if read("Mode", "Automatic") == "Times" else ""
+    return on, start
+
+
+def night_commands(on: bool, start: str) -> list[list[str]]:
+    """The keys System Settings' Night Light page writes, then KWin told to read them (on at once)."""
+    def key(k: str, v: str) -> list[str]:
+        return ["kwriteconfig6", "--notify", "--file", "kwinrc", "--group", "NightColor", "--key", k, v]
+    out = [key("Active", "true" if on else "false")]
+    if on:
+        out.append(key("Mode", "Times" if start else "Automatic"))
+        out.append(key("NightTemperature", str(NIGHT_TEMPERATURE)))
+        if start:
+            out += [key("EveningBeginFixed", start), key("MorningBeginFixed", NIGHT_MORNING)]
+    out.append(["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"])
+    return out
+
+
+# ---------------------------------------------------------------- DRIVES: pr7os-disk-health's daily summary
+def drives_view(now=None) -> tuple[str, bool]:
+    path = os.environ.get("PR7OS_DISK_HEALTH", "/var/lib/paragon/disk-health.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            summary = json.load(fh)
+    except (OSError, ValueError):
+        return "Checked once a day; no report yet.", False
+    drives = summary.get("drives") or []
+    bad = [d for d in drives if d.get("state") in ("worn", "failing")]
+    if bad:
+        lines = []
+        for d in bad:
+            word = "is failing" if d.get("state") == "failing" else "is wearing out"
+            lines.append(f"{d.get('model')} {word}: {'; '.join(d.get('why') or [])}.")
+        return " ".join(lines) + " Copy what matters off it, and plan a new drive.", True
+    if not drives:
+        return "Checked once a day; no drive here gives a health report.", False
+    when = summary.get("checked", "")
+    try:
+        when = when_words(when, now)
+    except ValueError:
+        pass
+    n = len(drives)
+    which = "The drive is" if n == 1 else "Both drives are" if n == 2 else f"All {n} drives are"
+    return f"{which} healthy (checked {when}).", False
+
+
+# ---------------------------------------------------------------- SECURITY: what already runs, made visible
+def root_path(path: str) -> str:
+    return os.path.join(os.environ.get("PR7OS_ROOT", "/"), path.lstrip("/"))
+
+
+def firewall_on() -> bool:
+    try:
+        with open(root_path("/etc/ufw/ufw.conf"), encoding="utf-8") as fh:
+            return any(line.strip().lower() == "enabled=yes" for line in fh)
+    except OSError:
+        return False
+
+
+def restart_waiting(release: str | None = None) -> bool:
+    """A restart finishes an update: Debian's flag file, or a newer kernel installed than the one running."""
+    if os.path.exists(root_path("/run/reboot-required")):
+        return True
+    import glob
+    release = release or os.uname().release
+    installed = [os.path.basename(k)[len("vmlinuz-"):] for k in glob.glob(root_path("/boot/vmlinuz-*"))]
+
+    def key(v: str) -> tuple:
+        import re
+        return tuple(int(x) for x in re.findall(r"\d+", v))
+    return bool(installed) and key(max(installed, key=key)) > key(release)
+
+
+def security_view(now=None, release=None) -> tuple[str, bool, bool]:
+    """(what to say, whether it's a warning, whether a restart is waiting)."""
+    import datetime
+    parts, warn = [], False
+    if firewall_on():
+        parts.append("Firewall on")
+    else:
+        parts.append("The firewall is OFF")
+        warn = True
+    stamp = root_path("/var/lib/apt/periodic/unattended-upgrades-stamp")
+    if os.path.exists(stamp):
+        when = datetime.datetime.fromtimestamp(os.path.getmtime(stamp)).astimezone()
+        current = now or datetime.datetime.now(when.tzinfo)
+        parts.append(f"security updates checked {when_words(when.isoformat(), current)}")
+        if (current - when).days > STALE_DAYS:
+            warn = True
+    else:
+        parts.append("security updates not checked yet")
+    restart = restart_waiting(release)
+    if restart:
+        parts.append("a restart finishes an update")
+    text = "; ".join(parts) + "."
+    return text[0].upper() + text[1:], warn, restart
+
+
+# ---------------------------------------------------------------- PHONE: KDE Connect (Plasma's own phone link)
+def phones(run=subprocess.run) -> list[str]:
+    """The paired phones reachable right now (kdeconnect-cli -a: available = paired and on this network)."""
+    try:
+        out = run(["kdeconnect-cli", "-a", "--name-only"], capture_output=True, text=True, timeout=15).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [line.strip() for line in out.splitlines() if line.strip()]
+
+
+def phone_view(names: list[str]) -> str:
+    if names:
+        return (f"Connected: {', '.join(names)}. Send files, see its notifications here, or use it as a remote "
+                "(media keys, volume, a touchpad).")
+    return ("Install KDE Connect on your phone (Play Store, F-Droid or App Store), on the same home network, then "
+            "PAIR A PHONE. Files both ways, its notifications here, and a remote for the TV.")
+
+
 def card(label: str, text: str) -> tuple[QFrame, QHBoxLayout, QLabel]:
     box = QFrame()
     box.setObjectName("card")
@@ -569,6 +701,17 @@ class Window(QWidget):
         self.hdr_box.toggled.connect(self.choose_hdr)
         row.addWidget(self.hdr_box)
         lay.addWidget(box)
+        box, row, self.night_text = card("NIGHT LIGHT", "Warmer colours in the evening, easier on the eyes late at "
+                                                        "night (Plasma's own night light).")
+        self.night_box = QCheckBox("ON")
+        self.night_box.toggled.connect(lambda _=False: self.choose_night())
+        row.addWidget(self.night_box)
+        self.night_start = QComboBox()
+        for label, start in NIGHT_STARTS:
+            self.night_start.addItem(label, start)
+        self.night_start.activated.connect(lambda _=0: self.choose_night())
+        row.addWidget(self.night_start)
+        lay.addWidget(box)
         box, row, self.sound_text = card("SOUND", "Where sound plays: the TV's speakers, headphones, other speakers.")
         self.sound_box = QComboBox()
         self.sound_box.activated.connect(self.choose_sound)
@@ -592,6 +735,23 @@ class Window(QWidget):
         row.addWidget(self.backups_key)
         lay.addWidget(box)
         self.show_backups()
+
+        box, row, self.phone_text = card("PHONE", "")
+        b = QPushButton("PAIR A PHONE")
+        b.clicked.connect(lambda: self.start(["kdeconnect-app"]))
+        row.addWidget(b)
+        lay.addWidget(box)
+        self.phone_text.setText(phone_view(phones(self.query)))
+
+        box, row, self.drives_text = card("DRIVES", "")
+        lay.addWidget(box)
+        box, row, self.security_text = card("SECURITY", "")
+        self.restart_key = QPushButton("RESTART")
+        self.restart_key.clicked.connect(lambda: self.start(["qdbus6", "org.kde.Shutdown", "/Shutdown",
+                                                             "logoutAndReboot"]))
+        row.addWidget(self.restart_key)
+        lay.addWidget(box)
+        self.show_health()
 
         for label, text, key, command in (
                 ("PRINTERS", "Network printers are found by themselves; add one here.", "ADD A PRINTER",
@@ -712,6 +872,20 @@ class Window(QWidget):
         self.backups_key.setText("OPEN PR7-BK" if any_jobs else "BACK UP TO A DRIVE")
         self.has_backups = any_jobs
 
+    def _tone(self, label: QLabel, warn: bool) -> None:
+        label.setObjectName("warn" if warn else "dim")
+        label.style().unpolish(label)                                   # the new name's colour applies now
+        label.style().polish(label)
+
+    def show_health(self) -> None:
+        text, warn = drives_view()
+        self.drives_text.setText(text)
+        self._tone(self.drives_text, warn)
+        text, warn, restart = security_view()
+        self.security_text.setText(text)
+        self._tone(self.security_text, warn)
+        self.restart_key.setVisible(restart)
+
     def backups(self) -> None:
         self.start(["pr7-bk"] if self.has_backups else ["pr7-bk", "--new-home-backup"])
 
@@ -743,6 +917,7 @@ class Window(QWidget):
             self.sound_box.addItem(label, name)
         self.sound_box.setCurrentIndex(max(0, self.sound_box.findData(default)))
         self.sound_box.setEnabled(bool(outputs))
+        self.show_night()
 
     def _display(self, **change) -> None:
         if self.screen is None:
@@ -760,6 +935,22 @@ class Window(QWidget):
 
     def choose_hdr(self, on: bool) -> None:
         self._display(hdr=on, wcg=on if self.screen and self.screen["wcg"] is not None else None)
+
+    def show_night(self) -> None:
+        on, start = night_light(self.query)
+        for w in (self.night_box, self.night_start):
+            w.blockSignals(True)
+        self.night_box.setChecked(on)
+        self.night_start.setCurrentIndex(max(0, self.night_start.findData(start)))
+        self.night_start.setEnabled(on)
+        for w in (self.night_box, self.night_start):
+            w.blockSignals(False)
+
+    def choose_night(self) -> None:
+        on, start = self.night_box.isChecked(), self.night_start.currentData() or ""
+        for command in night_commands(on, start):
+            self.configure(command)
+        self.night_start.setEnabled(on)
 
     def choose_sound(self, index: int) -> None:
         name = self.sound_box.itemData(index)

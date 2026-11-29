@@ -1,0 +1,9 @@
+[Unit]
+Description=Paragon PR7-OS: look at the drives' health daily, and soon after sign-in
+
+[Timer]
+OnStartupSec=15min
+OnUnitActiveSec=1d
+
+[Install]
+WantedBy=timers.target

@@ -16,6 +16,8 @@ def welcome(tmp_path, monkeypatch, qapp):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.delenv("PARAGON_FAMILY_FILE", raising=False)
     monkeypatch.setenv("PR7BK_DATA", str(tmp_path / "bk"))                # never the real backups' state
+    monkeypatch.setenv("PR7OS_DISK_HEALTH", str(tmp_path / "disk-health.json"))
+    monkeypatch.setenv("PR7OS_ROOT", str(tmp_path / "root"))           # firewall / update stamps / kernels: stand-ins
     state = tmp_path / "ssh-state"
     state.write_text("off")
     helper = tmp_path / "ssh-helper"
@@ -490,3 +492,89 @@ def test_backups_card(welcome):
     assert w.backups_key.text() == "OPEN PR7-BK" and w.backups_text.objectName() == "warn"
     w.backups_key.click()
     assert w.started == [["pr7-bk", "--new-home-backup"], ["pr7-bk"]]
+
+
+def test_night_light(welcome):
+    mod, w, tmp = welcome
+    key = lambda k, v: ["kwriteconfig6", "--notify", "--file", "kwinrc", "--group", "NightColor", "--key", k, v]  # noqa
+    reconfigure = ["qdbus6", "org.kde.KWin", "/KWin", "reconfigure"]
+    assert mod.night_commands(True, "") == [key("Active", "true"), key("Mode", "Automatic"),
+                                            key("NightTemperature", "3500"), reconfigure]
+    assert mod.night_commands(True, "2100") == [key("Active", "true"), key("Mode", "Times"),
+                                                key("NightTemperature", "3500"), key("EveningBeginFixed", "2100"),
+                                                key("MorningBeginFixed", "0630"), reconfigure]
+    assert mod.night_commands(False, "2100") == [key("Active", "false"), reconfigure]
+    values = {"Active": "true", "Mode": "Times", "EveningBeginFixed": "2000"}
+    reader = lambda args, **k: subprocess.CompletedProcess(args, 0, values.get(args[args.index("--key") + 1], ""), "")  # noqa
+    assert mod.night_light(reader) == (True, "2000")
+    w.query = reader
+    w.show_night()
+    assert w.night_box.isChecked() and w.night_start.currentText() == "FROM 20:00" and w.night_start.isEnabled()
+    w.configured.clear()
+    w.night_start.setCurrentIndex(w.night_start.findData(""))
+    w.choose_night()
+    assert key("Mode", "Automatic") in w.configured                     # SUNSET: Plasma's automatic mode
+    w.configured.clear()
+    w.night_box.setChecked(False)                                     # toggling it writes at once
+    assert w.configured == [key("Active", "false"), reconfigure] and not w.night_start.isEnabled()
+
+
+def test_drives_card(welcome):
+    import datetime
+    import json as _json
+    mod, w, tmp = welcome
+    assert mod.drives_view() == ("Checked once a day; no report yet.", False)
+    report = tmp / "disk-health.json"
+    report.write_text(_json.dumps({"checked": "2026-11-30T03:10:00", "drives": [
+        {"model": "Samsung 980", "state": "ok", "why": []}, {"model": "WD Blue", "state": "ok", "why": []}]}))
+    assert mod.drives_view(datetime.datetime(2026, 11, 30, 9)) == (
+        "Both drives are healthy (checked today 03:10).", False)
+    report.write_text(_json.dumps({"checked": "2026-11-30T03:10:00", "drives": [
+        {"model": "WD Blue", "state": "worn", "why": ["8 bad sectors moved aside"]}]}))
+    text, warn = mod.drives_view()
+    assert warn and text.startswith("WD Blue is wearing out: 8 bad sectors moved aside.")
+    w.show_health()
+    assert w.drives_text.objectName() == "warn"
+
+
+def test_security_card(welcome):
+    import datetime
+    mod, w, tmp = welcome
+    root = tmp / "root"
+    (root / "etc/ufw").mkdir(parents=True)
+    (root / "etc/ufw/ufw.conf").write_text("# ufw\nENABLED=yes\nLOGLEVEL=low\n")
+    stamp = root / "var/lib/apt/periodic/unattended-upgrades-stamp"
+    stamp.parent.mkdir(parents=True)
+    stamp.write_text("")
+    t = datetime.datetime(2026, 11, 30, 6, 25).timestamp()
+    os.utime(stamp, (t, t))
+    (root / "boot").mkdir()
+    (root / "boot/vmlinuz-6.12.43+deb13-amd64").write_text("")
+    now = datetime.datetime(2026, 11, 30, 9, 0).astimezone()
+    assert mod.security_view(now, "6.12.43+deb13-amd64") == (
+        "Firewall on; security updates checked today 06:25.", False, False)
+    (root / "boot/vmlinuz-6.12.48+deb13-amd64").write_text("")        # an update brought a newer kernel
+    text, warn, restart = mod.security_view(now, "6.12.43+deb13-amd64")
+    assert restart and text.endswith("a restart finishes an update.") and not warn
+    (root / "etc/ufw/ufw.conf").write_text("ENABLED=no\n")
+    text, warn, _ = mod.security_view(now + datetime.timedelta(days=5), "6.12.48+deb13-amd64")
+    assert warn and text.startswith("The firewall is OFF; security updates checked Monday 06:25")
+    (root / "run").mkdir()
+    (root / "run/reboot-required").write_text("")
+    w.show_health()
+    assert not w.restart_key.isHidden()
+    w.restart_key.click()
+    assert w.started[-1] == ["qdbus6", "org.kde.Shutdown", "/Shutdown", "logoutAndReboot"]
+
+
+def test_phone_card(welcome):
+    mod, w, tmp = welcome
+    found = lambda args, **k: subprocess.CompletedProcess(args, 0, "Pixel 8\n\n", "")   # noqa: E731
+    assert mod.phones(found) == ["Pixel 8"]
+    assert mod.phone_view(["Pixel 8"]).startswith("Connected: Pixel 8.")
+    assert mod.phones(lambda *a, **k: (_ for _ in ()).throw(OSError())) == []          # KDE Connect not there
+    assert "PAIR A PHONE" in mod.phone_view([])
+    from PySide6.QtWidgets import QPushButton
+    [key] = [b for b in w.findChildren(QPushButton) if b.text() == "PAIR A PHONE"]
+    key.click()
+    assert w.started[-1] == ["kdeconnect-app"]

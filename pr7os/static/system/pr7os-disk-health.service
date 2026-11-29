@@ -1,0 +1,9 @@
+[Unit]
+Description=Paragon PR7-OS: every drive's health report (SMART)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/paragon/pr7os-disk-health check
+Nice=10
+IOSchedulingClass=idle

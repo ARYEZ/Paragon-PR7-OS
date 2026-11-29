@@ -59,6 +59,11 @@ SYSTEM_FILES = {    # the system package's own files -> source in pr7os/static/s
     "usr/libexec/paragon/pr7os-greeter-check": "pr7os-greeter-check",
     "usr/lib/systemd/system/pr7os-greeter-check.service": "pr7os-greeter-check.service",
     "etc/polkit-1/rules.d/49-paragon-remote-nosleep.rules": "49-paragon-remote-nosleep.rules",
+    "usr/libexec/paragon/pr7os-disk-health": "pr7os-disk-health",
+    "usr/lib/systemd/system/pr7os-disk-health.service": "pr7os-disk-health.service",
+    "usr/lib/systemd/system/pr7os-disk-health.timer": "pr7os-disk-health.timer",
+    "usr/lib/systemd/user/pr7os-disk-health-notify.service": "pr7os-disk-health-notify.service",
+    "usr/lib/systemd/user/pr7os-disk-health-notify.timer": "pr7os-disk-health-notify.timer",
     # Paragon Welcome (pr7os/static/welcome): finish, keys, SSH, printers, Steam, updates
     "usr/bin/pr7os-welcome": "../welcome/pr7os-welcome",
     "usr/share/paragon/welcome/welcome.py": "../welcome/welcome.py",
@@ -75,7 +80,7 @@ EXECUTABLE = {"usr/bin/pr7os-update", "usr/libexec/paragon/pr7os-update-helper",
               "usr/bin/pr7os-welcome", "usr/libexec/paragon/pr7os-ssh-helper",
               "usr/libexec/paragon/pr7os-drivers-helper", "usr/libexec/paragon/pr7os-flatpak-gl",
               "usr/libexec/paragon/pr7os-remote-helper", "usr/libexec/paragon/pr7os-remote-awake",
-              "usr/libexec/paragon/pr7os-greeter-check",
+              "usr/libexec/paragon/pr7os-greeter-check", "usr/libexec/paragon/pr7os-disk-health",
               "etc/initramfs-tools/hooks/paragon-plymouth-fonts"}
 
 
@@ -178,7 +183,7 @@ CONTROL = {
                              "Qt (PySide6, PyQt6) and the other Python packages the Paragon apps use."),
     "paragon-pr7os-system": ("all", "python3, paragon-pr7os-python, pkexec, avahi-daemon, libnss-mdns, cups, print-manager, unattended-upgrades, "
                                     "curl, wget, git, unzip, htop, ufw, plasma-firewall, flatpak, "
-                                    "plasma-discover-backend-flatpak, mesa-vulkan-drivers, gamemode, xdg-utils, timeshift, pciutils, mokutil, xrdp, xorgxrdp, kwin-x11, xserver-xorg-input-libinput, libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-kf6, libreoffice-style-breeze, pulseaudio-utils",
+                                    "plasma-discover-backend-flatpak, mesa-vulkan-drivers, gamemode, xdg-utils, timeshift, pciutils, mokutil, xrdp, xorgxrdp, kwin-x11, xserver-xorg-input-libinput, libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-kf6, libreoffice-style-breeze, pulseaudio-utils, smartmontools, kdeconnect",
                              "Paragon PR7-OS system",
                              "What PR7-OS adds to Debian's Plasma: names on the network (name.local), printing, Debian's\n"
                              " security fixes by themselves, command-line basics, the firewall, Flatpak with Flathub\n"

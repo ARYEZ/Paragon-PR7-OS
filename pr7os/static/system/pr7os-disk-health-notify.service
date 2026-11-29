@@ -1,0 +1,6 @@
+[Unit]
+Description=Paragon PR7-OS: tell you when a drive is failing or wearing out
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/paragon/pr7os-disk-health notify
