@@ -136,6 +136,9 @@ done
 [ -L /etc/systemd/system/multi-user.target.wants/pr7os-remote-awake.service ] || fail "pr7os-remote-awake isn't enabled"
 command -v pactl > /dev/null || fail "pactl (Welcome's SOUND card) isn't installed"
 command -v smartctl > /dev/null || fail "smartctl (the drives' health reports) isn't installed"
+dpkg -s pipewire-module-xrdp > /dev/null 2>&1 || fail "remote desktop's sound (pipewire-module-xrdp) isn't installed"
+/usr/libexec/paragon/pr7os-anywhere-helper state | grep -q '"installed": false' \
+    || fail "the REMOTE FROM ANYWHERE helper didn't answer"
 command -v kdeconnect-cli > /dev/null || fail "KDE Connect (the PHONE card) isn't installed"
 [ -L /etc/systemd/system/timers.target.wants/pr7os-disk-health.timer ] || fail "the daily drive check isn't enabled"
 [ -L /etc/systemd/user/timers.target.wants/pr7os-disk-health-notify.timer ] \
@@ -143,6 +146,14 @@ command -v kdeconnect-cli > /dev/null || fail "KDE Connect (the PHONE card) isn'
 /usr/libexec/paragon/pr7os-disk-health check > /dev/null || fail "pr7os-disk-health check failed"
 [ "$(stat -c %a /var/lib/paragon/disk-health.json)" = 644 ] || fail "the drive summary isn't readable by everyone"
 echo "drive health: $(/usr/libexec/paragon/pr7os-disk-health show)"
+# the icons: Breeze recoloured into Paragon / Paragon-Dark at install
+for t in Paragon Paragon-Dark; do
+    [ -f /usr/share/icons/$t/index.theme ] || fail "the $t icon theme wasn't made"
+    n=$(find /usr/share/icons/$t -name '*.svg' -type f | wc -l)
+    [ "$n" -gt 200 ] || fail "only $n icons were recoloured in $t"
+    echo "icons: $t has $n recoloured icons, $(find /usr/share/icons/$t -name '*.svg' -type l | wc -l) kept from Breeze"
+done
+grep -q '^Inherits=breeze' /usr/share/icons/Paragon/index.theme || fail "Paragon doesn't fall back to Breeze"
 grep -q 'subject.user' /etc/polkit-1/rules.d/49-paragon-remote-nosleep.rules \
     || fail "the rule that keeps remote accounts from sleeping the PC isn't installed"
 [ -L /etc/systemd/system/multi-user.target.wants/pr7os-remote-desktop-firewall.service ] \

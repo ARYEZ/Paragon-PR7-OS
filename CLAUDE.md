@@ -108,6 +108,16 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
 - **0.14.3**: remote helper `state` = on / starting (enabled, not active yet) / failed / off; Welcome's REMOTE
   DESKTOP card shows each and `recheck_remote` (QTimer 5 s, skipped while a TURN ON / OFF runs) follows xrdp: with
   autologin Welcome opened before xrdp was active and said "Off" for good (the owner's report; xrdp was fine).
+- **0.14.4**: icons: `setup_look.icon_theme` builds /usr/share/icons/Paragon and Paragon-Dark from breeze / breeze-dark
+  (lo_icons.svg recolours SVG text; unchanged files and Breeze's links are symlinks; `.paragon-from` stamp = Breeze's
+  index.theme time + size + recipe; look triggers on /usr/share/icons/breeze*); plasma_settings' [Icons] Theme =
+  Paragon(-Dark); finish_sync's `paragon_icons` switches an account once (marker icons-paragon) only from breeze /
+  breeze-dark / unset, through plasma-changeicons. tests/data/breeze: three real Breeze icons (LGPL). Sound in xrdp
+  sessions: system Depends pipewire-module-xrdp. REMOTE FROM ANYWHERE: `static/welcome/pr7os-anywhere-helper` (install:
+  Tailscale's key from pkgs.tailscale.com/stable/debian/<codename>.noarmor.gpg, our own source line, apt install
+  tailscale tailscale-archive-keyring, tailscaled, `tailscale set --operator=<user>`, ufw 3389 in on tailscale0;
+  state: `tailscale status --json`), polkit org.paragon.pr7os.anywhere; Welcome runs `tailscale up` as the operator
+  and opens the printed login URL (`login_url`). PR7-E 1.4.9: `places.windows_drives` (~/thinclient_drives).
 - **Remote desktop signed out / awake** (0.11.1): TURN ON runs `welcome.network_for_everyone` in the session (nmcli:
   active Wi-Fi / Ethernet -> connection.permissions "", an agent-owned Wi-Fi psk read with -s and stored with
   psk-flags 0); `static/system/pr7os-remote-awake` (+ .service, enabled by setup_system) holds `systemd-inhibit

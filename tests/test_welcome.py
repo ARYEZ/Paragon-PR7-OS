@@ -611,3 +611,65 @@ def test_the_remote_card_catches_up_after_sign_in(welcome):
     state.write_text("failed")
     w.recheck_remote()
     assert "didn't start" in w.remote_text.text() and w.remote_key.text() == "TURN ON"
+
+
+def test_anywhere_helper(tmp_path):
+    """Tailscale's own packages for this Debian release (simulated: no download, apt-get -s), and its state."""
+    import json as _json
+    root = tmp_path / "root"
+    (root / "etc").mkdir(parents=True)
+    (root / "etc/os-release").write_text('PRETTY_NAME="Paragon PR7-OS"\nID=debian\nVERSION_CODENAME=trixie\n')
+    log = tmp_path / "apt.log"
+    apt = tmp_path / "apt-get"
+    apt.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
+    apt.chmod(0o755)
+    env = dict(os.environ, PR7OS_ROOT=str(root), PR7OS_SIMULATE="1", PR7OS_APT=str(apt))
+    helper = str(WELCOME / "pr7os-anywhere-helper")
+    done = subprocess.run([sys.executable, helper, "install"], env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert (root / "etc/apt/sources.list.d/tailscale.list").read_text().splitlines()[-1] == (
+        "deb [signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg] https://pkgs.tailscale.com/stable/debian "
+        "trixie main")
+    assert "install -y -s tailscale tailscale-archive-keyring" in log.read_text()
+    ts = tmp_path / "tailscale"
+    answer = tmp_path / "status.json"
+    ts.write_text(f'#!/bin/sh\ncat "{answer}"\n')
+    ts.chmod(0o755)
+    env["PR7OS_TAILSCALE"] = str(ts)
+    answer.write_text(_json.dumps({"BackendState": "Running", "Self": {"DNSName": "outpost.tail1234.ts.net.",
+                                                                       "TailscaleIPs": ["100.101.102.103", "fd7a::1"]}}))
+    got = _json.loads(subprocess.run([sys.executable, helper, "state"], env=env, capture_output=True, text=True).stdout)
+    assert got == {"installed": True, "running": True, "needs_login": False, "stopped": False, "name": "outpost",
+                   "address": "100.101.102.103"}
+    answer.write_text(_json.dumps({"BackendState": "NeedsLogin"}))
+    got = _json.loads(subprocess.run([sys.executable, helper, "state"], env=env, capture_output=True, text=True).stdout)
+    assert got["needs_login"] and not got["running"]
+    env["PR7OS_TAILSCALE"] = str(tmp_path / "nothing")
+    got = _json.loads(subprocess.run([sys.executable, helper, "state"], env=env, capture_output=True, text=True).stdout)
+    assert got == {"installed": False}
+
+
+def test_anywhere_card(welcome, monkeypatch):
+    mod, w, tmp = welcome
+    assert mod.anywhere_view({})[1] == "SET UP"
+    assert mod.anywhere_view({"installed": True, "needs_login": True})[1] == "SIGN IN"
+    text, key = mod.anywhere_view({"installed": True, "running": True, "name": "outpost", "address": "100.1.2.3"})
+    assert key == "TURN OFF" and "Remote Desktop Connection: outpost (100.1.2.3)" in text
+    assert mod.anywhere_view({"installed": True, "stopped": True})[1] == "TURN ON"
+    assert mod.login_url("\nTo authenticate, visit:\n\n\thttps://login.tailscale.com/a/1f2e3d\n\n") == \
+        "https://login.tailscale.com/a/1f2e3d"
+    sent = []
+    monkeypatch.setattr(w, "_run", lambda cmd, var, word, text, done, stdin="": sent.append(word))
+    w.anywhere_key.setText("SET UP")
+    w.anywhere()
+    assert sent == ["install"]
+    ts = tmp / "tailscale"
+    ts.write_text('#!/bin/sh\necho "To authenticate, visit:"\necho\necho "  https://login.tailscale.com/a/abc123"\n')
+    ts.chmod(0o755)
+    monkeypatch.setattr(mod, "TAILSCALE", str(ts))
+    w.anywhere_key.setText("SIGN IN")
+    w.anywhere()
+    assert w.started[-1] == ["xdg-open", "https://login.tailscale.com/a/abc123"]       # the page, in your browser
+    w.anywhere_key.setText("TURN OFF")
+    w.anywhere()
+    assert w.configured[-1] == [str(ts), "down"]

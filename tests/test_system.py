@@ -588,3 +588,47 @@ def test_disk_health_tells_each_problem_once(tmp_path, monkeypatch):
     mod.check()
     mod.notify()
     assert log.read_text().count("The drive WD Blue is failing") == 1   # worse: told again
+
+
+def test_the_paragon_icon_theme(tmp_path, monkeypatch):
+    """Breeze -> Paragon: coloured icons recoloured into the family's hues, everything else (and Breeze's own links)
+    pointing back at Breeze; built once, again only when Breeze changes."""
+    import colorsys
+    import re
+    import shutil
+    mod = load(STATIC / "setup_look.py", "setup_look_icons")
+    monkeypatch.setattr(mod, "SHARE", STATIC)                         # lo_icons.py from the source tree
+    monkeypatch.setattr(mod, "run", lambda *a, **k: 0)                 # no gtk-update-icon-cache here
+    data = Path(__file__).resolve().parent / "data/breeze"
+    src = tmp_path / "icons/breeze"
+    (src / "apps/48").mkdir(parents=True)
+    (src / "actions/16").mkdir(parents=True)
+    shutil.copy(data / "konqueror.svg", src / "apps/48/konqueror.svg")
+    shutil.copy(data / "plasmadiscover.svg", src / "apps/48/plasmadiscover.svg")
+    shutil.copy(data / "edit-copy.svg", src / "actions/16/edit-copy.svg")
+    (src / "apps/48/web-browser.svg").symlink_to("konqueror.svg")    # Breeze links icons to each other
+    (src / "index.theme").write_text("[Icon Theme]\nName=Breeze\nName[de]=Breeze\nComment=KDE's icons\n"
+                                     "Inherits=hicolor\nDirectories=apps/48,actions/16\n")
+    (src / "icon-theme.cache").write_text("old cache")
+    dst = tmp_path / "icons/Paragon"
+    recolour = mod._recolour_svg()
+    assert mod.icon_theme(src, dst, "Paragon", "breeze,hicolor", recolour) is True
+    for name in ("konqueror.svg", "plasmadiscover.svg"):
+        out = dst / "apps/48" / name
+        assert not out.is_symlink() and out.read_bytes() != (src / "apps/48" / name).read_bytes()
+        for c in re.findall(r"#([0-9a-fA-F]{6})\b", out.read_text()):
+            r, g, b = (int(c[i:i + 2], 16) / 255 for i in (0, 2, 4))
+            h, l, s = colorsys.rgb_to_hls(r, g, b)
+            assert max(r, g, b) - min(r, g, b) < 0.12 or h * 360 >= 315 or h * 360 <= 45, (name, c)
+    copy = dst / "actions/16/edit-copy.svg"
+    assert copy.is_symlink() and os.readlink(copy) == str(src / "actions/16/edit-copy.svg")   # grey: Breeze's own
+    assert os.readlink(dst / "apps/48/web-browser.svg") == "konqueror.svg"                 # -> the Paragon one
+    index = (dst / "index.theme").read_text()
+    assert "Name=Paragon\n" in index and "Name[de]" not in index and "Inherits=breeze,hicolor" in index
+    assert "Directories=apps/48,actions/16" in index and not (dst / "icon-theme.cache").exists()
+    assert mod.icon_theme(src, dst, "Paragon", "breeze,hicolor", recolour) is False           # Breeze unchanged
+    os.utime(src / "index.theme", (1, 1))                                                   # Breeze updated
+    assert mod.icon_theme(src, dst, "Paragon", "breeze,hicolor", recolour) is True
+    monkeypatch.setattr(mod, "ICONS", tmp_path / "icons")
+    mod.icon_themes_back()
+    assert not dst.exists()

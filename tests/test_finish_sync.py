@@ -78,3 +78,23 @@ def test_copied_settings_win_at_the_next_sign_in(desk):
     assert mod.family() == "aurora" and not (cfg / "paragon/apply-at-sign-in").exists()
     mod.Sync()                                                 # the sign-in after: Plasma's own choice wins again
     assert log.read_text().split() == ["org.paragon.pr7os.aurora"]
+
+
+def test_the_paragon_icons_once_from_breeze(desk, tmp_path, monkeypatch):
+    mod, cfg, log = desk
+    (tmp_path / "icons/Paragon").mkdir(parents=True)
+    monkeypatch.setattr(mod, "ICONS", str(tmp_path / "icons"))
+    calls = tmp_path / "changeicons.txt"
+    tool = tmp_path / "plasma-changeicons"
+    tool.write_text(f'#!/bin/sh\necho "$1" >> "{calls}"\n')
+    tool.chmod(0o755)
+    monkeypatch.setenv("PR7OS_CHANGEICONS", str(tool))
+    (cfg / "kdeglobals").write_text("[Icons]\nTheme=breeze-dark\n\n[KDE]\nLookAndFeelPackage=org.paragon.pr7os.obsidian\n")
+    mod.Sync()
+    assert calls.read_text().split() == ["Paragon-Dark"]              # PR7-OS's old default: switched, once
+    mod.Sync()
+    assert calls.read_text().split() == ["Paragon-Dark"]
+    (cfg / "paragon/icons-paragon").unlink()
+    (cfg / "kdeglobals").write_text("[Icons]\nTheme=Papirus\n")      # a theme you chose
+    mod.Sync()
+    assert calls.read_text().split() == ["Paragon-Dark"] and (cfg / "paragon/icons-paragon").exists()

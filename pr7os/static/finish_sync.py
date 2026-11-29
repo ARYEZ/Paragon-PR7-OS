@@ -75,10 +75,62 @@ def apply_plasma(name: str) -> bool:
         return False
 
 
+ICONS = os.environ.get("PR7OS_ICONS", "/usr/share/icons")
+ICON_THEMES = {"obsidian": "Paragon-Dark", "aurora": "Paragon"}
+
+
+def icon_theme() -> str:
+    """Plasma's icon theme for this account ([Icons] Theme in kdeglobals; "" when never set)."""
+    try:
+        with open(os.path.join(config_home(), "kdeglobals"), encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError:
+        return ""
+    group = ""
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("["):
+            group = line
+        elif group == "[Icons]" and line.startswith("Theme="):
+            return line.split("=", 1)[1].strip()
+    return ""
+
+
+def change_icons(theme: str) -> bool:
+    """Plasma's own tool (it tells running apps to reload their icons), else the key itself."""
+    import glob
+    tool = os.environ.get("PR7OS_CHANGEICONS") or next(iter(
+        glob.glob("/usr/lib/*/libexec/plasma-changeicons") + glob.glob("/usr/libexec/plasma-changeicons")), "")
+    command = [tool, theme] if tool else ["kwriteconfig6", "--notify", "--file", "kdeglobals", "--group", "Icons",
+                                          "--key", "Theme", theme]
+    try:
+        return subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def paragon_icons(finish: str | None) -> str:
+    """Once per account (0.14.4): Breeze's icons -> the Paragon ones (Breeze recoloured), only while the account still
+    has PR7-OS's old default; a theme you chose yourself is left alone, and so is anything after this once."""
+    marker = os.path.join(config_home(), "paragon", "icons-paragon")
+    if os.path.exists(marker) or not os.path.isdir(os.path.join(ICONS, "Paragon")):
+        return ""
+    done = ""
+    if icon_theme() in ("", "breeze", "breeze-dark"):
+        theme = ICON_THEMES.get(finish or "", "Paragon-Dark")
+        done = theme if change_icons(theme) else ""
+        if not done:
+            return ""                                  # tried again at the next sign-in
+    os.makedirs(os.path.dirname(marker), exist_ok=True)
+    open(marker, "w").close()
+    return done
+
+
 class Sync:
     def __init__(self):
         self.last_family = family()
         self.last_plasma = plasma()
+        paragon_icons(self.last_family or self.last_plasma)
         marker = os.path.join(config_home(), "paragon", "apply-at-sign-in")
         if os.path.exists(marker):                       # settings copied in (Welcome's COPY MY SETTINGS): they win
             try:

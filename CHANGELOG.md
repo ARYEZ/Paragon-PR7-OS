@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.14.4
+
+- **Every icon in the family's colours.** Plasma's icons (Breeze) are recoloured on the PC into two new icon themes,
+  Paragon (AURORA) and Paragon Dark (OBSIDIAN): blues become the family red, greens and yellows orange, cyans and
+  purples pink, greys stay, so Konqueror, Discover and the rest match. Icons with nothing to change are Breeze's own
+  (no second copy). When Debian updates Breeze, they're made again. Your account switches to them once at sign-in,
+  unless you'd chosen an icon theme of your own.
+- **Sound in remote desktop sessions**: what plays in a remote session from Windows now plays on Windows
+  (pipewire-module-xrdp).
+- **REMOTE FROM ANYWHERE in Welcome**: SET UP installs Tailscale (a private, encrypted link between your own computers,
+  from Tailscale's own signed packages), SIGN IN opens its page in your browser, and the card then shows the name to
+  use in Remote Desktop Connection from anywhere. Remote desktop is let in over Tailscale's link only; nothing is
+  opened to the internet. Windows needs Tailscale too, signed in with the same account.
+- PR7-E 1.4.9 shows **WINDOWS DRIVES** in its sidebar during a remote session (the drives Windows shares into it).
+
 ## 0.14.3
 
 - **Welcome no longer says remote desktop is off right after a restart.** Remote desktop was on all along (switched

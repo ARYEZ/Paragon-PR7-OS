@@ -575,6 +575,47 @@ def phone_view(names: list[str]) -> str:
             "PAIR A PHONE. Files both ways, its notifications here, and a remote for the TV.")
 
 
+# ---------------------------------------------------------------- REMOTE FROM ANYWHERE: Tailscale
+TAILSCALE = os.environ.get("PR7OS_TAILSCALE", "tailscale")
+
+
+def anywhere_helper() -> list[str]:
+    if os.environ.get("PR7OS_ANYWHERE_HELPER"):
+        return shlex.split(os.environ["PR7OS_ANYWHERE_HELPER"])
+    return ["/usr/libexec/paragon/pr7os-anywhere-helper"]
+
+
+def anywhere_state(run=subprocess.run) -> dict:
+    try:
+        out = run(anywhere_helper() + ["state"], capture_output=True, text=True, timeout=20).stdout
+        return json.loads(out or "{}")
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {}
+
+
+def anywhere_view(s: dict) -> tuple[str, str]:
+    """(what to say, the key's word) for the REMOTE FROM ANYWHERE card."""
+    if not s.get("installed"):
+        return ("Reach this PC from anywhere, not just at home: a private, encrypted link between your own computers "
+                "(Tailscale, free for personal use). Nothing is opened to the internet.", "SET UP")
+    if s.get("running"):
+        where = s.get("name") or s.get("address") or "this PC"
+        extra = f" ({s['address']})" if s.get("address") and s.get("name") else ""
+        return (f"On: from anywhere, in Remote Desktop Connection: {where}{extra}. Windows needs Tailscale too, "
+                "signed in with the same account.", "TURN OFF")
+    if s.get("stopped"):
+        return "Off: Tailscale is installed and signed in, but the link is switched off.", "TURN ON"
+    return ("Tailscale is installed: sign in (your browser opens Tailscale's page), then sign in with the same "
+            "account on Windows.", "SIGN IN")
+
+
+def login_url(text: str) -> str:
+    """The sign-in page `tailscale login` / `up` prints ("To authenticate, visit: https://login.tailscale.com/a/...")."""
+    import re
+    m = re.search(r"https://login\.tailscale\.com/\S+", text)
+    return m.group(0) if m else ""
+
+
 def card(label: str, text: str) -> tuple[QFrame, QHBoxLayout, QLabel]:
     box = QFrame()
     box.setObjectName("card")
@@ -686,6 +727,14 @@ class Window(QWidget):
         self.remote_timer = QTimer(self)
         self.remote_timer.timeout.connect(self.recheck_remote)
         self.remote_timer.start(5000)
+
+        box, row, self.anywhere_text = card("REMOTE FROM ANYWHERE", "")
+        self.anywhere_key = QPushButton("")
+        self.anywhere_key.clicked.connect(self.anywhere)
+        row.addWidget(self.anywhere_key)
+        lay.addWidget(box)
+        self.ts_proc: QProcess | None = None
+        self.show_anywhere()
 
         box, row, self.drivers_text = card("DRIVERS", "")
         self.drivers_key = QPushButton("")
@@ -1000,6 +1049,57 @@ class Window(QWidget):
         self.remote_key.setText("TURN OFF" if self.remote in ("on", "starting") else "TURN ON")
         self.remote_key.setEnabled(True)
 
+    def show_anywhere(self, note: str = "") -> None:
+        self.anywhere_now = anywhere_state(self.query)
+        text, key = anywhere_view(self.anywhere_now)
+        self.anywhere_text.setText(note or text)
+        self.anywhere_key.setText(key)
+        self.anywhere_key.setEnabled(True)
+
+    def anywhere(self) -> None:
+        key = self.anywhere_key.text()
+        self.anywhere_key.setEnabled(False)
+        if key == "SET UP":
+            self.anywhere_text.setText("Your password lets PR7-OS install Tailscale.")
+            self._run(anywhere_helper(), "PR7OS_ANYWHERE_HELPER", "install", self.anywhere_text, self._anywhere_done)
+        elif key == "TURN OFF":
+            self.configure([TAILSCALE, "down"])
+            self.show_anywhere()
+        else:                                          # SIGN IN / TURN ON: `tailscale up` prints the page to open
+            self.tailscale_up()
+
+    def _anywhere_done(self, code: int) -> None:
+        self._read()
+        if code in (126, 127):
+            self.show_anywhere("Nothing was changed (no password given).")
+        elif code == 0:
+            self.show_anywhere()
+            if self.anywhere_key.text() == "SIGN IN":
+                self.tailscale_up()
+        else:
+            self.show_anywhere(self.last_line.partition(" ")[2] or "Tailscale wasn't installed.")
+
+    def tailscale_up(self) -> None:
+        """You're Tailscale's operator (set by SET UP): no password; the sign-in page opens in your browser."""
+        self.anywhere_text.setText("Opening Tailscale's sign-in page in your browser…")
+        self.ts_opened = False
+        self.ts_proc = QProcess(self)
+        self.ts_proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        self.ts_proc.readyReadStandardOutput.connect(self._tailscale_said)
+        self.ts_proc.finished.connect(lambda code, _s=None: self.show_anywhere(
+            "" if code == 0 else "Tailscale didn't connect; try again."))
+        self.ts_proc.start(TAILSCALE, ["up", "--timeout=10m"])
+        if self.sync:
+            self.ts_proc.waitForFinished(60000)
+
+    def _tailscale_said(self) -> None:
+        text = bytes(self.ts_proc.readAllStandardOutput()).decode(errors="replace")
+        url = login_url(text)
+        if url and not self.ts_opened:
+            self.ts_opened = True
+            self.start(["xdg-open", url])
+            self.anywhere_text.setText("Sign in on Tailscale's page in your browser; this card follows.")
+
     def recheck_remote(self) -> None:
         """Every few seconds while Welcome is open: the card follows xrdp (it's often still starting at sign-in)."""
         if self.proc is not None and self.proc.state() != QProcess.ProcessState.NotRunning:
@@ -1008,6 +1108,9 @@ class Window(QWidget):
         if now != self.remote:
             self.remote = now
             self.show_remote()
+        if self.ts_proc is None or self.ts_proc.state() == QProcess.ProcessState.NotRunning:
+            if anywhere_state(self.query) != self.anywhere_now:      # signed in on the web page, or switched off
+                self.show_anywhere()
 
     def toggle_remote(self) -> None:
         word = "off" if self.remote in ("on", "starting") else "on"

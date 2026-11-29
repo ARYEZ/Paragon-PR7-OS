@@ -1,0 +1,3 @@
+Three of KDE's Breeze icons (github.com/KDE/breeze-icons, master), for tests/test_system.py's icon theme test:
+apps/48/konqueror.svg, apps/48/muondiscover.svg (as plasmadiscover.svg), actions/16/edit-copy.svg.
+The Breeze Icon Theme: Copyright (C) 2014 Uri Herrera and others, LGPL (see its COPYING-ICONS).

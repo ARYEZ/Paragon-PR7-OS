@@ -468,6 +468,99 @@ def unfaces(root: Path = Path("/")) -> None:
             dot.unlink()
 
 
+# --------------------------------------------------------------------------- the icons: Breeze in the family's hues
+ICONS = Path(os.environ.get("PR7OS_ICONS", "/usr/share/icons"))
+ICON_THEMES = (("breeze", "Paragon", "Paragon", "breeze,hicolor"),
+               ("breeze-dark", "Paragon-Dark", "Paragon Dark", "breeze-dark,breeze,hicolor"))
+
+
+def _recolour_svg():
+    """lo_icons.py's colour moves (blue -> red, green / yellow -> orange, cyan / purple -> pink; greys kept) for SVG
+    text: standard library only, so Debian's python3 runs it."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("lo_icons", SHARE / "lo_icons.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod.svg
+
+
+def _theme_source_stamp(src: Path) -> str:
+    """What the theme was made from: Breeze's own version (its index.theme's time and size) + this recipe's."""
+    index = src / "index.theme"
+    st = index.stat()
+    return f"{int(st.st_mtime)}:{st.st_size}:recipe-1"
+
+
+def icon_theme(src: Path, dst: Path, name: str, inherits: str, recolour) -> bool:
+    """dst = src with every coloured SVG recoloured into the family's hues; files with nothing to change and Breeze's
+    own links point back into src (no second copy of what's already right). Built beside, then swapped in."""
+    if not (src / "index.theme").exists():
+        return False
+    stamp = _theme_source_stamp(src)
+    marker = dst / ".paragon-from"
+    if marker.exists() and marker.read_text(encoding="utf-8") == stamp:
+        return False                                   # Breeze unchanged since: nothing to do
+    part = dst.with_name(dst.name + ".part")
+    if part.exists():
+        shutil.rmtree(part)
+    for folder, dirs, files in os.walk(src, followlinks=False):
+        rel = Path(folder).relative_to(src)
+        out = part / rel
+        out.mkdir(parents=True, exist_ok=True)
+        for d in dirs:                                 # a linked folder (Breeze has some): the same link
+            if (Path(folder) / d).is_symlink():
+                os.symlink(os.readlink(Path(folder) / d), out / d)
+        dirs[:] = [d for d in dirs if not (Path(folder) / d).is_symlink()]
+        for f in files:
+            here = Path(folder) / f
+            if f == "index.theme":
+                text = here.read_text(encoding="utf-8")
+                text = re.sub(r"(?m)^Name=.*$", f"Name={name}", text, count=1)
+                text = re.sub(r"(?m)^Name\[.*\n", "", text)
+                text = re.sub(r"(?m)^Comment=.*$", "Comment=Breeze in the Paragon family's colours", text, count=1)
+                text = re.sub(r"(?m)^Comment\[.*\n", "", text)
+                text = re.sub(r"(?m)^Inherits=.*$", f"Inherits={inherits}", text, count=1)
+                (out / f).write_text(text, encoding="utf-8")
+                continue
+            if f.startswith("icon-theme.cache"):
+                continue                               # made again below
+            if here.is_symlink():                      # Breeze's own links (most point inside the theme)
+                os.symlink(os.readlink(here), out / f)
+                continue
+            if f.endswith(".svg"):
+                data = here.read_bytes()
+                try:
+                    new = recolour(data)
+                except Exception:                          # an icon that doesn't read: Breeze's own
+                    new = data
+                if new != data:
+                    (out / f).write_bytes(new)
+                    continue
+            os.symlink(here, out / f)                  # nothing to change: Breeze's file itself
+    (part / ".paragon-from").write_text(stamp, encoding="utf-8")
+    if dst.exists():
+        shutil.rmtree(dst)
+    part.rename(dst)
+    run("gtk-update-icon-cache", "-f", "-q", str(dst))
+    return True
+
+
+def icon_themes() -> None:
+    recolour = None
+    for src, dst, name, inherits in ICON_THEMES:
+        if not (ICONS / src / "index.theme").exists():
+            continue
+        recolour = recolour or _recolour_svg()
+        icon_theme(ICONS / src, ICONS / dst, name, inherits, recolour)
+
+
+def icon_themes_back() -> None:
+    for _, dst, _, _ in ICON_THEMES:
+        for path in (ICONS / dst, ICONS / (dst + ".part")):
+            if path.exists():
+                shutil.rmtree(path)
+
+
 def configure(strict: bool) -> None:
     plasma_style()
     run("fc-cache", "-f")
@@ -485,6 +578,7 @@ def configure(strict: bool) -> None:
     libreoffice_icons()
     libreoffice_menu()
     libreoffice_leftovers()
+    icon_themes()
     skel_faces()
     faces()
     if shutil.which("plymouth-set-default-theme"):
@@ -501,6 +595,7 @@ def remove() -> None:
     spectacle_keys_on()
     krunner_keys_back()
     libreoffice_back()
+    icon_themes_back()
     if STYLE.exists():
         shutil.rmtree(STYLE)
     for pf2 in GRUB_THEME.glob("*.pf2"):

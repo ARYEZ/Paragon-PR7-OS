@@ -343,7 +343,7 @@ def plasma_settings(finish: str) -> dict[str, dict[str, dict[str, str]]]:
             "General": {"ColorScheme": scheme, "font": FONT, "fixed": FONT_MONO, "smallestReadableFont": FONT_SMALL,
                         "toolBarFont": FONT, "menuFont": FONT, "AccentColor": rgb("#E8303A")},
             "KDE": {"widgetStyle": "Breeze", "LookAndFeelPackage": lnf},
-            "Icons": {"Theme": "breeze-dark" if dark else "breeze"},
+            "Icons": {"Theme": "Paragon-Dark" if dark else "Paragon"},     # Breeze recoloured (setup_look)
             "WM": {"activeFont": FONT_BOLD},
         },
         "plasmarc": {"Theme": {"name": "paragon"}},
