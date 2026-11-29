@@ -1,0 +1,13 @@
+PM: suspend entry (deep)
+PM: suspend exit
+
+== before sleeping
+WHO                          UID  USER    PID  COMM            WHAT                                                                       WHY                                                        MODE
+ModemManager                 0    root    1467 ModemManager    sleep                                                                      ModemManager needs to reset devices                        delay
+NetworkManager               0    root    1447 NetworkManager  sleep                                                                      NetworkManager needs to turn off networks                  delay
+UPower                       0    root    2080 upowerd         sleep                                                                      Pause device polling                                       delay
+Unattended Upgrades Shutdown 0    root    1486 unattended-upgr shutdown                                                                   Stop ongoing upgrades or perform upgrades before shutdown  delay
+PowerDevil                   1000 paragon 2088 org_kde_powerde handle-power-key:handle-suspend-key:handle-hibernate-key:handle-lid-switch KDE handles power events                                   block
+Screen Locker                1000 paragon 1879 kwin_wayland    sleep                                                                      Ensuring that the screen gets locked before going to sleep delay
+
+6 inhibitors listed.
