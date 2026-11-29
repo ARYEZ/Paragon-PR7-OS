@@ -145,7 +145,19 @@ def sw(catalogue, qapp, tmp_path, monkeypatch):
     import pr7os_update
     monkeypatch.setattr(pr7os_update, "latest", lambda: (_ for _ in ()).throw(OSError("offline")))
     tools = Tools()
-    w = software.Window(query=tools)
+    odrs = {"ratings": {"org.keepassxc.KeePassXC": {"total": 12, "star0": 0, "star1": 1, "star2": 0, "star3": 1,
+                                                    "star4": 2, "star5": 8}},
+            "fetch": [{"summary": "Solid and simple", "description": "Does what it says.", "rating": 100,
+                       "user_display": "Sam", "date_created": 1764000000.0, "version": "2.7.9", "karma_up": 3},
+                      {"summary": "Good", "description": "Fine.", "rating": 60, "user_display": None,
+                       "date_created": 1763000000.0, "version": ""}]}
+    asked = []
+
+    def http(url, body=None, timeout=30):                # the review server's answers (as ODRS shapes them)
+        asked.append((url, body))
+        return json.dumps(odrs[url.rsplit("/", 1)[1]]).encode()
+    w = software.Window(query=tools, http=http)
+    w.asked = asked
     ran = []
 
     def runner(cmd):                                    # a job's command "runs": what the PC then says
@@ -247,3 +259,25 @@ def test_flathub_catalogue_is_fetched_when_stale(catalogue, tmp_path):
     tools = Tools()
     catalogue.refresh_flatpak_catalogue(tools)
     assert tools.calls[-1] == ["flatpak", "update", "--appstream", "--noninteractive"]
+
+
+def test_stars_reviews_and_whats_new(sw, catalogue):
+    """The day's star table (ODRS, GNOME Software's server) gives tiles and the app page their stars; the app page reads
+    its best reviews anonymously (no user_hash is ever sent); Flathub's release notes say what an update brings."""
+    w, tools, ran, _ = sw
+    kp = w.apps["org.keepassxc.keepassxc"]
+    assert catalogue.rating_for(kp, w.ratings) == (52 / 12, 12)      # (1*1 + 3*1 + 4*2 + 5*8) / 12 = 4.33
+    assert catalogue.stars({"star0": 3}) == (0.0, 0)                  # reviews without stars don't count
+    w.choose("explore")
+    from PySide6.QtWidgets import QLabel
+    texts = [l.text() for l in w.explore.findChildren(QLabel)]
+    assert any("4.3  ·  12 REVIEWS" in t for t in texts)
+    w.show_app(kp)
+    shown = [l.text() for l in w.app_page.reviews.findChildren(QLabel)]
+    assert any("SOLID AND SIMPLE" in t for t in shown) and any("SOMEONE" in t for t in shown)   # no name: "someone"
+    url, body = w.asked[-1]
+    assert url.endswith("/fetch") and "user_hash" not in body and body["app_id"] == "org.keepassxc.KeePassXC"
+    assert set(body) >= {"app_id", "locale", "distro", "version", "limit"}                   # what ODRS requires
+    path = os.path.join(catalogue.CACHE, "ratings.json")
+    assert os.path.exists(path)                                                             # one download a day
+    assert catalogue.ratings(lambda *a, **k: (_ for _ in ()).throw(OSError())) == w.ratings  # offline: the cached

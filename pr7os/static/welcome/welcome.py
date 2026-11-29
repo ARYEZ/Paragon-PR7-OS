@@ -11,7 +11,8 @@
                 Windows refused) is stopped for this account first; the firewall lets home networks in;
                 REMOTE ACCOUNT makes <you>-remote; COPY MY SETTINGS gives it your finish, font and Welcome choice
     DRIVERS     pr7os-drivers-helper: firmware for any PC, the NVIDIA driver for an NVIDIA card (and Secure Boot's key)
-    PRINTERS    Plasma's printer settings
+    ALL SETTINGS  PR7-SS (screens, sound, network, Bluetooth, power, default apps, remote access from anywhere,
+                drives, printers): the cards that were here before 0.14.9 live there now
     STEAM       pr7os-steam (PR7-SW on Steam's Flathub page, or Steam itself); BIG PICTURE AT SIGN-IN: Steam's TV
                 mode at sign-in (~/.config/autostart/paragon-steam-bigpicture.desktop; nothing if Steam isn't there)
     BACKUPS     PR7-BK's ready-made home backup (`pr7-bk --new-home-backup`: home, daily 03:00, caches out)
@@ -728,14 +729,6 @@ class Window(QWidget):
         self.remote_timer.timeout.connect(self.recheck_remote)
         self.remote_timer.start(5000)
 
-        box, row, self.anywhere_text = card("REMOTE FROM ANYWHERE", "")
-        self.anywhere_key = QPushButton("")
-        self.anywhere_key.clicked.connect(self.anywhere)
-        row.addWidget(self.anywhere_key)
-        lay.addWidget(box)
-        self.ts_proc: QProcess | None = None
-        self.show_anywhere()
-
         box, row, self.drivers_text = card("DRIVERS", "")
         self.drivers_key = QPushButton("")
         self.drivers_key.clicked.connect(self.install_drivers)
@@ -743,37 +736,6 @@ class Window(QWidget):
         lay.addWidget(box)
         self.mok = ""
         self.show_drivers()
-
-        box, row, self.display_text = card("DISPLAY", "")
-        self.best_key = QPushButton("SHARPEST PICTURE")
-        self.best_key.clicked.connect(self.best_picture)
-        row.addWidget(self.best_key)
-        self.scale_box = QComboBox()
-        for pct in SCALES:
-            self.scale_box.addItem(f"TEXT {pct}%", pct)
-        self.scale_box.activated.connect(self.choose_scale)
-        row.addWidget(self.scale_box)
-        self.hdr_box = QCheckBox("HDR")
-        self.hdr_box.toggled.connect(self.choose_hdr)
-        row.addWidget(self.hdr_box)
-        lay.addWidget(box)
-        box, row, self.night_text = card("NIGHT LIGHT", "Warmer colours in the evening, easier on the eyes late at "
-                                                        "night (Plasma's own night light).")
-        self.night_box = QCheckBox("ON")
-        self.night_box.toggled.connect(lambda _=False: self.choose_night())
-        row.addWidget(self.night_box)
-        self.night_start = QComboBox()
-        for label, start in NIGHT_STARTS:
-            self.night_start.addItem(label, start)
-        self.night_start.activated.connect(lambda _=0: self.choose_night())
-        row.addWidget(self.night_start)
-        lay.addWidget(box)
-        box, row, self.sound_text = card("SOUND", "Where sound plays: the TV's speakers, headphones, other speakers.")
-        self.sound_box = QComboBox()
-        self.sound_box.activated.connect(self.choose_sound)
-        row.addWidget(self.sound_box)
-        lay.addWidget(box)
-        self.show_display()
 
         box, row, _ = card("STEAM", "Steam from Flathub, with its own libraries; controllers work with it.")
         self.bigpicture = QCheckBox("BIG PICTURE AT SIGN-IN")
@@ -792,26 +754,9 @@ class Window(QWidget):
         lay.addWidget(box)
         self.show_backups()
 
-        box, row, self.phone_text = card("PHONE", "")
-        b = QPushButton("PAIR A PHONE")
-        b.clicked.connect(lambda: self.start(["kdeconnect-app"]))
-        row.addWidget(b)
-        lay.addWidget(box)
-        self.phone_text.setText(phone_view(phones(self.query)))
-
-        box, row, self.drives_text = card("DRIVES", "")
-        lay.addWidget(box)
-        box, row, self.security_text = card("SECURITY", "")
-        self.restart_key = QPushButton("RESTART")
-        self.restart_key.clicked.connect(lambda: self.start(["qdbus6", "org.kde.Shutdown", "/Shutdown",
-                                                             "logoutAndReboot"]))
-        row.addWidget(self.restart_key)
-        lay.addWidget(box)
-        self.show_health()
-
         for label, text, key, command in (
-                ("PRINTERS", "Network printers are found by themselves; add one here.", "ADD A PRINTER",
-                 ["systemsettings", "kcm_printer_manager"]),
+                ("ALL SETTINGS", "Screens, sound, network, Bluetooth, power, users, default apps, remote access from "
+                 "anywhere, drives, printers: PR7-SS, the family's settings.", "OPEN PR7-SS", ["pr7-ss"]),
                 ("UPDATES", "PR7-OS checks once a day; look now, or go back to the release before.", "CHECK FOR UPDATES",
                  ["pr7os-update"])):
             box, row, _ = card(label, text)
@@ -933,86 +878,8 @@ class Window(QWidget):
         label.style().unpolish(label)                                   # the new name's colour applies now
         label.style().polish(label)
 
-    def show_health(self) -> None:
-        text, warn = drives_view()
-        self.drives_text.setText(text)
-        self._tone(self.drives_text, warn)
-        text, warn, restart = security_view()
-        self.security_text.setText(text)
-        self._tone(self.security_text, warn)
-        self.restart_key.setVisible(restart)
-
     def backups(self) -> None:
         self.start(["pr7-bk"] if self.has_backups else ["pr7-bk", "--new-home-backup"])
-
-    # DISPLAY / SOUND: the main screen (System Settings' first) and PipeWire's default output, changed as Plasma does
-    def show_display(self, note: str = "") -> None:
-        self.screen = next(iter(screens(self.query)), None)
-        if self.screen is None:
-            self.display_text.setText(note or "No screen found (Plasma's display tool didn't answer).")
-            for w in (self.best_key, self.scale_box, self.hdr_box):
-                w.setEnabled(False)
-        else:
-            self.display_text.setText(note or screen_view(self.screen))
-            best, now = best_mode(self.screen), current_mode(self.screen)
-            self.best_key.setEnabled(bool(best and now and best["id"] != now["id"]))
-            self.scale_box.setEnabled(True)
-            pct = round(self.screen["scale"] * 100)
-            i = self.scale_box.findData(pct)
-            if i < 0:
-                self.scale_box.addItem(f"TEXT {pct}%", pct)
-                i = self.scale_box.count() - 1
-            self.scale_box.setCurrentIndex(i)
-            self.hdr_box.blockSignals(True)
-            self.hdr_box.setVisible(self.screen["hdr"] is not None)      # only when the screen and driver can
-            self.hdr_box.setChecked(bool(self.screen["hdr"]))
-            self.hdr_box.blockSignals(False)
-        outputs, default = sound_outputs(self.query)
-        self.sound_box.clear()
-        for name, label in outputs:
-            self.sound_box.addItem(label, name)
-        self.sound_box.setCurrentIndex(max(0, self.sound_box.findData(default)))
-        self.sound_box.setEnabled(bool(outputs))
-        self.show_night()
-
-    def _display(self, **change) -> None:
-        if self.screen is None:
-            return
-        done = self.configure(screen_commands(self.screen["name"], **change))
-        self.show_display("" if getattr(done, "returncode", 0) == 0 else "Plasma didn't take the change.")
-
-    def best_picture(self) -> None:
-        best = best_mode(self.screen) if self.screen else None
-        if best:
-            self._display(mode=best["id"])
-
-    def choose_scale(self, index: int) -> None:
-        self._display(scale=self.scale_box.itemData(index))
-
-    def choose_hdr(self, on: bool) -> None:
-        self._display(hdr=on, wcg=on if self.screen and self.screen["wcg"] is not None else None)
-
-    def show_night(self) -> None:
-        on, start = night_light(self.query)
-        for w in (self.night_box, self.night_start):
-            w.blockSignals(True)
-        self.night_box.setChecked(on)
-        self.night_start.setCurrentIndex(max(0, self.night_start.findData(start)))
-        self.night_start.setEnabled(on)
-        for w in (self.night_box, self.night_start):
-            w.blockSignals(False)
-
-    def choose_night(self) -> None:
-        on, start = self.night_box.isChecked(), self.night_start.currentData() or ""
-        for command in night_commands(on, start):
-            self.configure(command)
-        self.night_start.setEnabled(on)
-
-    def choose_sound(self, index: int) -> None:
-        name = self.sound_box.itemData(index)
-        if name:
-            self.configure([PACTL, "set-default-sink", name])
-            self.show_display()
 
     def _run(self, cmd: list[str], test_var: str, word: str, text: QLabel, done, stdin: str = "") -> None:
         """A root helper through pkexec (straight in tests); its STEP / ERROR lines go to the card's text."""
@@ -1049,57 +916,6 @@ class Window(QWidget):
         self.remote_key.setText("TURN OFF" if self.remote in ("on", "starting") else "TURN ON")
         self.remote_key.setEnabled(True)
 
-    def show_anywhere(self, note: str = "") -> None:
-        self.anywhere_now = anywhere_state(self.query)
-        text, key = anywhere_view(self.anywhere_now)
-        self.anywhere_text.setText(note or text)
-        self.anywhere_key.setText(key)
-        self.anywhere_key.setEnabled(True)
-
-    def anywhere(self) -> None:
-        key = self.anywhere_key.text()
-        self.anywhere_key.setEnabled(False)
-        if key == "SET UP":
-            self.anywhere_text.setText("Your password lets PR7-OS install Tailscale.")
-            self._run(anywhere_helper(), "PR7OS_ANYWHERE_HELPER", "install", self.anywhere_text, self._anywhere_done)
-        elif key == "TURN OFF":
-            self.configure([TAILSCALE, "down"])
-            self.show_anywhere()
-        else:                                          # SIGN IN / TURN ON: `tailscale up` prints the page to open
-            self.tailscale_up()
-
-    def _anywhere_done(self, code: int) -> None:
-        self._read()
-        if code in (126, 127):
-            self.show_anywhere("Nothing was changed (no password given).")
-        elif code == 0:
-            self.show_anywhere()
-            if self.anywhere_key.text() == "SIGN IN":
-                self.tailscale_up()
-        else:
-            self.show_anywhere(self.last_line.partition(" ")[2] or "Tailscale wasn't installed.")
-
-    def tailscale_up(self) -> None:
-        """You're Tailscale's operator (set by SET UP): no password; the sign-in page opens in your browser."""
-        self.anywhere_text.setText("Opening Tailscale's sign-in page in your browser…")
-        self.ts_opened = False
-        self.ts_proc = QProcess(self)
-        self.ts_proc.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
-        self.ts_proc.readyReadStandardOutput.connect(self._tailscale_said)
-        self.ts_proc.finished.connect(lambda code, _s=None: self.show_anywhere(
-            "" if code == 0 else "Tailscale didn't connect; try again."))
-        self.ts_proc.start(TAILSCALE, ["up", "--timeout=10m"])
-        if self.sync:
-            self.ts_proc.waitForFinished(60000)
-
-    def _tailscale_said(self) -> None:
-        text = bytes(self.ts_proc.readAllStandardOutput()).decode(errors="replace")
-        url = login_url(text)
-        if url and not self.ts_opened:
-            self.ts_opened = True
-            self.start(["xdg-open", url])
-            self.anywhere_text.setText("Sign in on Tailscale's page in your browser; this card follows.")
-
     def recheck_remote(self) -> None:
         """Every few seconds while Welcome is open: the card follows xrdp (it's often still starting at sign-in)."""
         if self.proc is not None and self.proc.state() != QProcess.ProcessState.NotRunning:
@@ -1108,9 +924,6 @@ class Window(QWidget):
         if now != self.remote:
             self.remote = now
             self.show_remote()
-        if self.ts_proc is None or self.ts_proc.state() == QProcess.ProcessState.NotRunning:
-            if anywhere_state(self.query) != self.anywhere_now:      # signed in on the web page, or switched off
-                self.show_anywhere()
 
     def toggle_remote(self) -> None:
         word = "off" if self.remote in ("on", "starting") else "on"

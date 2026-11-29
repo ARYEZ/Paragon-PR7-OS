@@ -294,3 +294,54 @@ def test_default_apps_reads_and_writes_what_plasma_reads(ss, tmp_path, monkeypat
             "org.kde.konsole.desktop"] in tools.calls
     assert ["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", "TerminalApplication",
             "konsole"] in tools.calls
+
+
+def test_security_phone_drives_and_anywhere_moved_from_welcome(ss, tmp_path, monkeypatch):
+    """Welcome's SECURITY, PHONE, DRIVES and REMOTE FROM ANYWHERE cards live in PR7-SS now (0.14.9): the same
+    functions, PR7-SS's cards."""
+    import json as _json
+    w, tools, started = ss
+    root = tmp_path / "root"
+    (root / "etc/ufw").mkdir(parents=True)
+    (root / "etc/ufw/ufw.conf").write_text("ENABLED=yes\n")
+    (root / "run").mkdir()
+    (root / "run/reboot-required").write_text("")
+    import welcome as wl
+    monkeypatch.setattr(wl, "phones", lambda run=None: ["Pixel 9"])
+    w.choose("updates")
+    page = w.pages["updates"]
+    assert page.security_text.text().startswith("FIREWALL ON") and page.restart_key.isVisibleTo(page)
+    page.restart_key.click()
+    assert started[-1] == ["qdbus6", "org.kde.Shutdown", "/Shutdown", "logoutAndReboot"]
+    w.choose("bluetooth")
+    bt = w.pages["bluetooth"]
+    assert bt.phone_text.text().startswith("CONNECTED: PIXEL 9")
+    from PySide6.QtWidgets import QPushButton
+    [pair] = [b for b in bt.findChildren(QPushButton) if b.text() == "PAIR A PHONE"]
+    pair.click()
+    assert started[-1] == ["kdeconnect-app"]
+    report = tmp_path / "disk-health.json"
+    report.write_text(_json.dumps({"checked": "2026-11-30T03:10:00", "drives": [
+        {"model": "WD Blue", "state": "worn", "why": ["8 bad sectors moved aside"]}]}))
+    monkeypatch.setenv("PR7OS_DISK_HEALTH", str(report))
+    w.choose("backups")
+    bk = w.pages["backups"]
+    assert bk.dr_text.text().startswith("WD BLUE IS WEARING OUT") and bk.dr_text.property("role") == "warn"
+    w.choose("remote")
+    rp = w.pages["remote"]
+    sent = []
+    monkeypatch.setattr(rp.helper, "run", lambda cmd, var, word, text, done, stdin="": sent.append(word))
+    rp.any_key.setText("SET UP")
+    rp.anywhere()
+    assert sent == ["install"]
+    ts = tmp_path / "tailscale"
+    ts.write_text('#!/bin/sh\necho "To authenticate, visit:"\necho\necho "  https://login.tailscale.com/a/abc123"\n')
+    ts.chmod(0o755)
+    monkeypatch.setattr(wl, "TAILSCALE", str(ts))
+    rp.any_key.setText("SIGN IN")
+    rp.anywhere()
+    rp.ts.waitForFinished(10000)
+    assert started[-1] == ["xdg-open", "https://login.tailscale.com/a/abc123"]
+    rp.any_key.setText("TURN OFF")
+    rp.anywhere()
+    assert [str(ts), "down"] in tools.calls                                 # then it reads the state again

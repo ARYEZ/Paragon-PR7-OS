@@ -190,6 +190,17 @@ python3 -c "import json; d = json.load(open('/tmp/sw.json')); assert d['ok'] and
     || { cat /tmp/sw.json; fail "PR7-SW didn't read Debian's catalogue"; }
 python3 -c "import json; d = json.load(open('/tmp/sw.json')); assert d['flathub'] > 100, d" \
     || { cat /tmp/sw.json; fail "PR7-SW didn't fetch and read Flathub's catalogue"; }
+python3 -c "import json; d = json.load(open('/tmp/sw.json')); assert d['ratings'] > 1000, d" \
+    || { cat /tmp/sw.json; fail "PR7-SW didn't read the review server's stars (ODRS)"; }
+/opt/paragon/venv/bin/python - <<'PY' || fail "PR7-SW couldn't read reviews from ODRS anonymously"
+import sys
+sys.path.insert(0, "/usr/share/paragon/software")
+import sw_core as c
+app = c.App(id="org.mozilla.firefox", name="Firefox")
+found = c.reviews(app, limit=3)
+assert found and all(1 <= r.stars <= 5 and r.summary for r in found), found
+print("ODRS: Firefox", c.rating_for(app, c.ratings()), "first review:", found[0].summary[:40])
+PY
 echo "PR7-SW: $(python3 -c "import json; d = json.load(open('/tmp/sw.json')); print(d['debian'], 'Debian apps,', d['flathub'], 'from Flathub,', d['family'], 'family apps')")"
 PR7OS_SIMULATE=1 /usr/libexec/paragon/pr7os-software-helper install keepassxc > /tmp/swh.log 2>&1 \
     || { tail -20 /tmp/swh.log; fail "the software helper couldn't (simulate) an install"; }

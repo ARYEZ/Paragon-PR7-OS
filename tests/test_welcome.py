@@ -56,10 +56,11 @@ def test_the_keys_start_what_they_say(welcome):
     mod, w, tmp = welcome
     from PySide6.QtWidgets import QPushButton
     keys = {b.text(): b for b in w.findChildren(QPushButton)}
-    for text in ("ADD A PRINTER", "GET STEAM", "BACK UP TO A DRIVE", "CHECK FOR UPDATES"):
+    for text in ("OPEN PR7-SS", "GET STEAM", "BACK UP TO A DRIVE", "CHECK FOR UPDATES"):
         keys[text].click()
-    assert w.started == [["systemsettings", "kcm_printer_manager"], ["pr7os-steam"],
-                         ["pr7-bk", "--new-home-backup"], ["pr7os-update"]]
+    assert w.started == [["pr7-ss"], ["pr7os-steam"], ["pr7-bk", "--new-home-backup"], ["pr7os-update"]]
+    for gone in ("SHARPEST PICTURE", "PAIR A PHONE", "ADD A PRINTER", "RESTART"):     # in PR7-SS since 0.14.9
+        assert gone not in keys
 
 
 def test_ssh_on_and_off(welcome):
@@ -431,26 +432,6 @@ def test_screens_reads_plasmas_display_tool(welcome):
     assert mod.screens(lambda *a, **k: (_ for _ in ()).throw(OSError())) == []   # no kscreen-doctor: nothing
 
 
-def test_display_and_sound_cards(welcome):
-    mod, w, tmp = welcome
-    w.query = fake_query()
-    w.show_display()
-    assert "It can do 3840 × 2160" in w.display_text.text()
-    assert w.best_key.isEnabled() and not w.hdr_box.isHidden() and not w.hdr_box.isChecked()
-    assert w.scale_box.currentData() == 100
-    assert [w.sound_box.itemText(i) for i in range(w.sound_box.count())] == ["TV (HDMI)", "Speakers"]
-    assert w.sound_box.currentText() == "Speakers"
-    w.best_key.click()
-    w.choose_scale(w.scale_box.findData(200))
-    w.hdr_box.setChecked(True)
-    w.choose_sound(0)
-    assert w.configured == [["kscreen-doctor", "output.HDMI-A-2.mode.1"],
-                            ["kscreen-doctor", "output.HDMI-A-2.scale.2"],
-                            ["kscreen-doctor", "output.HDMI-A-2.hdr.enable", "output.HDMI-A-2.wcg.enable"],
-                            ["pactl", "set-default-sink", "alsa_output.hdmi"]]
-    w.query = fake_query({"outputs": []})
-    w.show_display()
-    assert "No screen found" in w.display_text.text() and not w.best_key.isEnabled()
 
 
 def jobs_file(tmp, *runs):
@@ -508,16 +489,7 @@ def test_night_light(welcome):
     values = {"Active": "true", "Mode": "Times", "EveningBeginFixed": "2000"}
     reader = lambda args, **k: subprocess.CompletedProcess(args, 0, values.get(args[args.index("--key") + 1], ""), "")  # noqa
     assert mod.night_light(reader) == (True, "2000")
-    w.query = reader
-    w.show_night()
-    assert w.night_box.isChecked() and w.night_start.currentText() == "FROM 20:00" and w.night_start.isEnabled()
-    w.configured.clear()
-    w.night_start.setCurrentIndex(w.night_start.findData(""))
-    w.choose_night()
-    assert key("Mode", "Automatic") in w.configured                     # SUNSET: Plasma's automatic mode
-    w.configured.clear()
-    w.night_box.setChecked(False)                                     # toggling it writes at once
-    assert w.configured == [key("Active", "false"), reconfigure] and not w.night_start.isEnabled()
+
 
 
 def test_drives_card(welcome):
@@ -534,8 +506,7 @@ def test_drives_card(welcome):
         {"model": "WD Blue", "state": "worn", "why": ["8 bad sectors moved aside"]}]}))
     text, warn = mod.drives_view()
     assert warn and text.startswith("WD Blue is wearing out: 8 bad sectors moved aside.")
-    w.show_health()
-    assert w.drives_text.objectName() == "warn"
+
 
 
 def test_security_card(welcome):
@@ -560,12 +531,7 @@ def test_security_card(welcome):
     (root / "etc/ufw/ufw.conf").write_text("ENABLED=no\n")
     text, warn, _ = mod.security_view(now + datetime.timedelta(days=5), "6.12.48+deb13-amd64")
     assert warn and text.startswith("The firewall is OFF; security updates checked Monday 06:25")
-    (root / "run").mkdir()
-    (root / "run/reboot-required").write_text("")
-    w.show_health()
-    assert not w.restart_key.isHidden()
-    w.restart_key.click()
-    assert w.started[-1] == ["qdbus6", "org.kde.Shutdown", "/Shutdown", "logoutAndReboot"]
+
 
 
 def test_phone_card(welcome):
@@ -575,10 +541,7 @@ def test_phone_card(welcome):
     assert mod.phone_view(["Pixel 8"]).startswith("Connected: Pixel 8.")
     assert mod.phones(lambda *a, **k: (_ for _ in ()).throw(OSError())) == []          # KDE Connect not there
     assert "PAIR A PHONE" in mod.phone_view([])
-    from PySide6.QtWidgets import QPushButton
-    [key] = [b for b in w.findChildren(QPushButton) if b.text() == "PAIR A PHONE"]
-    key.click()
-    assert w.started[-1] == ["kdeconnect-app"]
+
 
 
 def test_remote_helper_states(tmp_path):
@@ -659,18 +622,3 @@ def test_anywhere_card(welcome, monkeypatch):
     assert mod.anywhere_view({"installed": True, "stopped": True})[1] == "TURN ON"
     assert mod.login_url("\nTo authenticate, visit:\n\n\thttps://login.tailscale.com/a/1f2e3d\n\n") == \
         "https://login.tailscale.com/a/1f2e3d"
-    sent = []
-    monkeypatch.setattr(w, "_run", lambda cmd, var, word, text, done, stdin="": sent.append(word))
-    w.anywhere_key.setText("SET UP")
-    w.anywhere()
-    assert sent == ["install"]
-    ts = tmp / "tailscale"
-    ts.write_text('#!/bin/sh\necho "To authenticate, visit:"\necho\necho "  https://login.tailscale.com/a/abc123"\n')
-    ts.chmod(0o755)
-    monkeypatch.setattr(mod, "TAILSCALE", str(ts))
-    w.anywhere_key.setText("SIGN IN")
-    w.anywhere()
-    assert w.started[-1] == ["xdg-open", "https://login.tailscale.com/a/abc123"]       # the page, in your browser
-    w.anywhere_key.setText("TURN OFF")
-    w.anywhere()
-    assert w.configured[-1] == [str(ts), "down"]

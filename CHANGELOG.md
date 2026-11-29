@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.9
+
+- **Welcome is a first-run guide again.** Finish, font, keys, SSH, remote desktop, drivers, Steam, backups and
+  updates, plus ALL SETTINGS (PR7-SS). Display, night light, sound, phone, drives, security, printers and remote access
+  from anywhere live in PR7-SS only now: one place for each setting. PR7-SS gained SECURITY (on its Updates page, with
+  RESTART when an update needs one) and PHONE (on its Bluetooth page).
+- **Stars and reviews in PR7-SW**, from the review server GNOME Software uses (ODRS): stars on every app, the best
+  reviews on an app's page, read anonymously (PR7-SW sends no identifier). The Updates list says what a Flathub update
+  brings (its release notes).
+
 ## 0.14.8
 
 - **One update notice.** Discover's update notifier no longer starts at sign-in; PR7-OS's daily check now also counts

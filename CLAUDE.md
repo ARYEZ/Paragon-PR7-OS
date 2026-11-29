@@ -148,6 +148,13 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   and kactivitymanagerd-statsrc's ordering= rewritten in place. PR7-SS DEFAULT APPS: ss_core `DEFAULT_GROUPS`,
   `installed_entries` (NoDisplay helpers out, X-Paragon-Instead in), `default_for` (mimeapps.list files in Plasma's
   order), `set_default` (your mimeapps.list, other lines kept) + kbuildsycoca6; browser / terminal in kdeglobals.
+- **0.14.9**: Welcome = first-run cards only (FINISH, FONT, KEYS, SSH, REMOTE DESKTOP, DRIVERS, STEAM, BACKUPS, ALL
+  SETTINGS -> pr7-ss, UPDATES; the boot test presses INTER / BEBAS NEUE / BACK UP TO A DRIVE / TURN ON / REMOTE
+  DESKTOP/TURN ON, all kept); its functions stay (PR7-SS imports them); SECURITY on PR7-SS's Updates page, PHONE on its
+  Bluetooth page. PR7-SW: ODRS (`sw_core.ODRS`; API read from GNOME/odrs-web's views_api.py: GET ratings = {app_id:
+  {total, star0..5}}, POST fetch needs app_id / locale / distro / version / limit, no user_hash = anonymous, review
+  rating 0-100), `ratings` cached a day in <cache>/ratings.json, `stars`, `reviews`; `Window(http=)` (tests stand in;
+  never the network); App.notes = Flathub's newest release description (CACHE_VERSION 3). CI reads ODRS for real.
 - **Remote desktop signed out / awake** (0.11.1): TURN ON runs `welcome.network_for_everyone` in the session (nmcli:
   active Wi-Fi / Ethernet -> connection.permissions "", an agent-owned Wi-Fi psk read with -s and stored with
   psk-flags 0); `static/system/pr7os-remote-awake` (+ .service, enabled by setup_system) holds `systemd-inhibit

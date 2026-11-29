@@ -160,6 +160,9 @@ class Tile(QFrame):
         if family and app.sources[0].kind != "pr7os":
             what = (what[:40] + "  ·  " if what else "") + f"PR7-{family} DOES THIS"
         v.addWidget(ui.shrinkable(ui.label(what, "dim")))
+        avg, n = core.rating_for(app, win.ratings)
+        if n:
+            v.addWidget(stars_label(avg, n))
         chips = QHBoxLayout()
         chips.setSpacing(6)
         for s in app.sources:
@@ -190,6 +193,18 @@ class Tile(QFrame):
 
     def mousePressEvent(self, e):
         self.win.show_app(self.app)
+
+
+def stars_label(avg: float, n: int, big: bool = False):
+    """★★★★☆ 4.6 · 128 REVIEWS, the stars in the family's orange."""
+    full = int(round(avg))
+    lab = ui.label(f"<span style='color:{theme.LED_ORANGE}'>{'★' * full}</span>"
+                   f"<span style='color:{theme.PANEL_EDGE}'>{'★' * (5 - full)}</span>"
+                   f"  {avg:.1f}  ·  {n} REVIEW{'S' if n != 1 else ''}", "dim")
+    lab.setTextFormat(Qt.TextFormat.RichText)
+    if big:
+        lab.setStyleSheet(f"font-size: {ui.px(18)}px;")
+    return lab
 
 
 def grid(tiles: list[QWidget]) -> QGridLayout:
@@ -364,6 +379,7 @@ class AppPage(ui.Page):
         self.about = ui.Card("ABOUT")
         self.add(ui.pair(self.where, self.about))
         self.desc = self.add(ui.label("", "dim", wrap=True))
+        self.reviews = self.add(ui.Card("REVIEWS"))
         self.finish([ui.button("BACK", slot=self.win.back)])
         win.jobs.listeners.append(self._job_said)
 
@@ -404,9 +420,36 @@ class AppPage(ui.Page):
         self.shots_row.addStretch(1)
         self.desc.setText(app.description)
         self.status.setText("")
+        self._reviews()
         self._sources()
         self._about()
         self.sync()
+
+    def _reviews(self):
+        """The average from the day's star table, then the app's best reviews (read anonymously)."""
+        self.reviews.clear()
+        avg, n = core.rating_for(self.app, self.win.ratings)
+        self.reviews.add(stars_label(avg, n, big=True) if n else ui.label("NO REVIEWS YET.", "dim"))
+        if not n or self.win.http is None:
+            return
+        app = self.app
+        ui.background(lambda: core.reviews(app, self.win.http), lambda found: self.app is app and self._show(found))
+
+    def _show(self, found):
+        import time
+        for r in found if isinstance(found, list) else []:
+            box = QVBoxLayout()
+            box.setSpacing(2)
+            head = ui.label(f"<span style='color:{theme.LED_ORANGE}'>{'★' * r.stars}</span>"
+                            f"<span style='color:{theme.PANEL_EDGE}'>{'★' * (5 - r.stars)}</span>  "
+                            f"{r.summary.upper()}")
+            head.setTextFormat(Qt.TextFormat.RichText)
+            box.addWidget(head)
+            box.addWidget(ui.label(r.text, "dim", wrap=True))
+            when = time.strftime("%d %b %Y", time.localtime(r.when)).upper() if r.when else ""
+            box.addWidget(ui.label("  ·  ".join(b for b in (r.who.upper(), when,
+                                                             f"VERSION {r.version}" if r.version else "") if b), "dim"))
+            self.reviews.add(box)
 
     def _sources(self):
         self.where.clear()
@@ -546,7 +589,9 @@ class UpdatesPage(ui.Page):
             v = QVBoxLayout()
             v.addWidget(ui.label((app.name if app else u.name).upper() +
                                  (f"  {u.old} → {u.new}" if u.old else f"  {u.new}")))
-            v.addWidget(ui.label("THE FAMILY'S APPS, LOOK AND SETTINGS" if u.where == "PR7-OS" else u.name, "dim"))
+            note = core.release_notes(app) if u.where == "FLATHUB" else ""
+            v.addWidget(ui.label("THE FAMILY'S APPS, LOOK AND SETTINGS  ·  WHAT'S NEW" if u.where == "PR7-OS"
+                                 else note or u.name, "dim", wrap=bool(note)))
             row.addLayout(v, 1)
             row.addWidget(ui.Chip(u.where, u.where == "PR7-OS"))
             if u.size:
@@ -569,12 +614,14 @@ class UpdatesPage(ui.Page):
 
 # ------------------------------------------------------------------ the window
 class Window(ui.AppWindow):
-    def __init__(self, query=subprocess.run, load=core.load):
+    def __init__(self, query=subprocess.run, load=core.load, http=core._http):
         super().__init__(ui.Mark(ui.icon("paragon-pr7-sw"), "PR7-SW", "SOFTWARE"), "SEARCH APPS")
         self.setWindowTitle("PR7-SW Software")
         self.query = query
         self.runner = None                              # tests: run a job's command themselves
         self.fetch = self._download                     # tests: no network
+        self.http = http                                # reviews and stars (ODRS); tests stand in (or None)
+        self.ratings: dict = {}
         self.answers: dict[str, object] = {}
         self.apps: dict[str, core.App] | None = None
         self.debs: dict[str, str] = {}
@@ -614,6 +661,19 @@ class Window(ui.AppWindow):
         ui.background(self.loader, self._loaded)
         if core.flatpak_catalogue_stale():              # Flathub's catalogue, fetched again once a day (then re-read)
             self.refresh_catalogues()
+        self.load_ratings()
+
+    def load_ratings(self):
+        if self.http is None:
+            return
+        ui.background(lambda: core.ratings(self.http), self._rated)
+
+    def _rated(self, table):
+        if isinstance(table, dict) and table:
+            self.ratings = table
+            page = self.stack.currentWidget()
+            if page is not self.app_page and hasattr(page, "refresh"):
+                page.refresh()
 
     def refresh_catalogues(self):
         ui.background(lambda: core.refresh_flatpak_catalogue(self.query),
@@ -757,7 +817,7 @@ def selftest(out: str) -> int:
                 w.choose(key)
                 app.processEvents()
         apps = w.apps or {}
-        result = {"ok": True, "apps": len(apps), "debian": len(core.from_source(apps, "debian")),
+        result = {"ok": True, "apps": len(apps), "ratings": len(w.ratings), "debian": len(core.from_source(apps, "debian")),
                   "flathub": len(core.from_source(apps, "flathub")),
                   "installed": len(core.installed_apps(apps, w.debs, w.flatpaks)),
                   "family": len(core.family_apps()), "files": [p for p, _ in core.catalogue_files()]}

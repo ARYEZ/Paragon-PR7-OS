@@ -643,13 +643,17 @@ class BluetoothPage(ui.Page):
         self.mine = ui.Card("YOUR DEVICES", self.power)
         self.scan_key = ui.button("LOOK FOR DEVICES", slot=self.scan)
         self.near = ui.Card("NEARBY", self.scan_key)
+        self.phone = ui.Card("PHONE", ui.button("PAIR A PHONE", slot=lambda: self.win.start(["kdeconnect-app"])))
+        self.phone_text = self.phone.add(ui.label("", "dim", wrap=True))
         self.add(self.mine)
         self.add(self.near)
+        self.add(self.phone)
         self.status = ui.label("", "dim")
         self.add(self.status)
         self.finish()
 
     def refresh(self):
+        self.phone_text.setText(wl.phone_view(wl.phones(self.win.query)).upper())    # KDE Connect (over Wi-Fi too)
         powered = core.bt_powered(self.win.query)
         self.mine.clear()
         self.near.clear()
@@ -791,9 +795,13 @@ class UpdatesPage(ui.Page):
         self.win = win
         self.check_key = ui.button("CHECK NOW", slot=self.check)
         self.now = ui.Card("UPDATES", self.check_key)
+        self.restart_key = ui.button("RESTART", slot=lambda: self.win.start(
+            ["qdbus6", "org.kde.Shutdown", "/Shutdown", "logoutAndReboot"]))
+        self.security = ui.Card("SECURITY", self.restart_key)
+        self.security_text = self.security.add(ui.label("", "dim", wrap=True))
         self.back = ui.Card("IF SOMETHING BROKE")
         self.add(self.now)
-        self.add(self.back)
+        self.add(ui.pair(self.security, self.back))
         self.finish()
         self.newer = None
 
@@ -814,6 +822,11 @@ class UpdatesPage(ui.Page):
                       lambda r: self.flatpak_row.setText("UP TO DATE" if not r or isinstance(r, Exception)
                                                          else f"{len(r)} WAITING"))
         self.now.row("SNAPSHOT BEFORE EACH UPDATE", "TIMESHIFT  ·  PR7-OS KEEPS THE 3 NEWEST")
+        text, warn, restart = wl.security_view()
+        self.security_text.setText(text.upper())
+        self.security_text.setProperty("role", "warn" if warn else "dim")
+        self.security_text.style().polish(self.security_text)
+        self.restart_key.setVisible(restart)
         self.back.clear()
         self.back.row("GO BACK TO THE VERSION BEFORE", ui.button("GO BACK", slot=lambda: self.win.start(["pr7os-update"])))
         daily = ui.Switch(self._daily())

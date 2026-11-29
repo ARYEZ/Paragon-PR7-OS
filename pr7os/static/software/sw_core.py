@@ -25,7 +25,7 @@ FLATPAK_APPSTREAM = [p for p in os.environ.get(
     os.path.join(os.path.expanduser("~"), ".local/share/flatpak/appstream")).split(":") if p]
 CACHE = os.environ.get("PR7OS_SW_CACHE") or os.path.join(
     os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache"), "paragon", "pr7-sw")
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 APP_TYPES = ("desktop-application", "desktop", "console-application", "web-application")
 
 
@@ -54,6 +54,7 @@ class App:
     stock_icon: str = ""            # the icon name an installed app has
     screenshots: list[str] = field(default_factory=list)
     sources: list[Source] = field(default_factory=list)
+    notes: str = ""                 # the newest release's notes (what an update brings)
 
     def source(self, kind: str) -> Source | None:
         return next((s for s in self.sources if s.kind == kind), None)
@@ -289,6 +290,8 @@ def appstream_xml_apps(path: str, remote: str) -> list[App]:
             if img is not None and img.text:
                 shots.append(img.text.strip())
         rel = c.find("releases/release")
+        rel_desc = rel.find("description") if rel is not None else None
+        notes = plain("".join(ET.tostring(e, encoding="unicode") for e in rel_desc)) if rel_desc is not None else ""
         dev = c.find("developer")
         apps.append(App(
             id=app_id, name=_text(c, "name"), summary=_text(c, "summary"), description=description,
@@ -299,7 +302,7 @@ def appstream_xml_apps(path: str, remote: str) -> list[App]:
             keywords=[(x.text or "").strip() for x in c.findall("keywords/keyword")
                       if not x.get("{http://www.w3.org/XML/1998/namespace}lang")],
             mediatypes=[(x.text or "").strip() for x in c.findall("provides/mediatype")],
-            icon=icon, screenshots=shots[:4],
+            icon=icon, screenshots=shots[:4], notes=notes,
             sources=[Source("flathub" if remote == "flathub" else remote, ref,
                             rel.get("version", "") if rel is not None else "", remote=remote)]))
     return apps
@@ -663,3 +666,96 @@ def family_apps(apps_dir: str = "/usr/share/applications") -> list[App]:
                        stock_icon=keys.get("Icon", ""), categories=["Paragon"],
                        sources=[Source("pr7os", n[:-8])]))
     return out
+
+
+# ------------------------------------------------------------------ reviews and stars (ODRS, GNOME Software's server)
+ODRS = os.environ.get("PR7OS_ODRS", "https://odrs.gnome.org/1.0/reviews/api")
+USER_AGENT = "Paragon-PR7-SW"                         # names only the program; no identifier is ever sent
+
+
+def _http(url: str, body: dict | None = None, timeout: float = 30) -> bytes:
+    import urllib.request
+    req = urllib.request.Request(url, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"User-Agent": USER_AGENT, "Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read(50_000_000)
+
+
+def ratings(fetch=_http, max_age: float = 24 * 3600) -> dict[str, dict]:
+    """Every app's stars ({app_id: {total, star0..star5}}), one download a day, cached; {} offline."""
+    import time
+    path = os.path.join(CACHE, "ratings.json")
+    try:
+        if time.time() - os.path.getmtime(path) < max_age:
+            with open(path, encoding="utf-8") as fh:
+                return json.load(fh)
+    except (OSError, ValueError):
+        pass
+    try:
+        data = json.loads(fetch(f"{ODRS}/ratings"))
+    except (OSError, ValueError):
+        try:                                            # offline: yesterday's, if any
+            with open(path, encoding="utf-8") as fh:
+                return json.load(fh)
+        except (OSError, ValueError):
+            return {}
+    if isinstance(data, dict):
+        os.makedirs(CACHE, exist_ok=True)
+        with open(path + ".part", "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+        os.replace(path + ".part", path)
+        return data
+    return {}
+
+
+def stars(rating: dict | None) -> tuple[float, int]:
+    """(average 1..5, how many) from ODRS's buckets (star1..star5; star0 is a review without stars)."""
+    if not rating:
+        return 0.0, 0
+    counts = [int(rating.get(f"star{i}", 0) or 0) for i in range(1, 6)]
+    n = sum(counts)
+    return (sum((i + 1) * c for i, c in enumerate(counts)) / n if n else 0.0), n
+
+
+def rating_for(app: App, table: dict) -> tuple[float, int]:
+    """The app's stars, by its id with or without .desktop (ODRS keeps both forms)."""
+    for k in (app.id, app.id + ".desktop" if not app.id.endswith(".desktop") else app.id[:-8]):
+        if k in table:
+            return stars(table[k])
+    return 0.0, 0
+
+
+@dataclass
+class Review:
+    summary: str
+    text: str
+    stars: int                      # 1..5
+    who: str
+    when: float                     # epoch seconds
+    version: str
+
+
+def reviews(app: App, fetch=_http, limit: int = 5, locale: str = "en") -> list[Review]:
+    """The app's best reviews, read anonymously (no user_hash: ODRS answers the anonymous way)."""
+    body = {"app_id": app.id, "locale": locale, "distro": "Debian", "version": "unknown", "limit": limit,
+            "compat_ids": [app.id + ".desktop"] if not app.id.endswith(".desktop") else [app.id[:-8]]}
+    try:
+        items = json.loads(fetch(f"{ODRS}/fetch", body))
+    except (OSError, ValueError):
+        return []
+    out = []
+    for it in items if isinstance(items, list) else []:
+        if not isinstance(it, dict) or not it.get("summary"):
+            continue                                    # (the placeholder an identified reader gets)
+        out.append(Review(str(it.get("summary", "")), str(it.get("description", "")),
+                          max(1, min(5, round(int(it.get("rating", 0) or 0) / 20))),
+                          str(it.get("user_display") or "Someone"), float(it.get("date_created") or 0),
+                          str(it.get("version") or "")))
+    return out
+
+
+def release_notes(app: App | None, lines: int = 2) -> str:
+    """The newest release's notes, its first lines (what an update brings), for the Updates list."""
+    if app is None or not app.notes:
+        return ""
+    return " ".join(app.notes.splitlines()[:lines])[:160]
