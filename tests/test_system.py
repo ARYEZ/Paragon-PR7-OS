@@ -686,3 +686,33 @@ def test_the_look_rehides_after_kde_updates():
     assert "interest-noawait /usr/share/applications\n" in triggers
     postinst = packages.SCRIPTS["paragon-pr7os-look"]["postinst"]
     assert "triggered) python3 /usr/share/paragon/setup_look.py triggered $2" in postinst
+
+
+def test_discovers_update_notifier_isnt_started(tmp_path, monkeypatch):
+    """Discover's notifier (autostart) is set aside and a Hidden=true copy stands in: PR7-OS's daily check tells about
+    every update and opens PR7-SW. Removing the look starts it again."""
+    mod = load(STATIC / "setup_look.py", "setup_look_notifier")
+    auto = tmp_path / "autostart"
+    auto.mkdir()
+    entry = "[Desktop Entry]\nType=Application\nName=Discover\nExec=/usr/lib/x86_64-linux-gnu/libexec/DiscoverNotifier\n"
+    (auto / "org.kde.discover.notifier.desktop").write_text(entry)
+    db = tmp_path / "diversions"
+    tool = tmp_path / "bin/dpkg-divert"
+    tool.parent.mkdir()
+    tool.write_text(f'''#!/bin/sh
+db="{db}"; touch "$db"
+case "$1" in
+  --list) grep -xF "$2" "$db" | sed 's/$/ by paragon/' ;;
+  --package) shift 2
+    if [ "$1" = --divert ]; then to="$2"; shift 3; path="$2"; mv "$path" "$to"; echo "$path" >> "$db"
+    else path="$3"; grep -vxF "$path" "$db" > "$db.n"; mv "$db.n" "$db"; mv "$path.paragon-orig" "$path"; fi ;;
+esac
+''')
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tool.parent}:{os.environ['PATH']}")
+    monkeypatch.setattr(mod, "AUTOSTART", auto)
+    mod.autostart_off()
+    now = (auto / "org.kde.discover.notifier.desktop").read_text()
+    assert "Hidden=true\n" in now and "Exec=/usr/lib/x86_64-linux-gnu/libexec/DiscoverNotifier" in now
+    mod.show_duplicates()
+    assert (auto / "org.kde.discover.notifier.desktop").read_text() == entry

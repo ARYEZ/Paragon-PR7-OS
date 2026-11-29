@@ -300,3 +300,43 @@ def skip(version: str) -> None:
     path = settings_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"skip": version}))
+
+
+# ---------------------------------------------------------------- Debian's and Flatpak's updates (one notice for all)
+def other_updates(run=subprocess.run) -> list[str]:
+    """What's newer from Debian (apt's lists, kept current by its own daily refresh) and Flathub: ["apt:name",
+    "flatpak:id"]. Security fixes install themselves (unattended-upgrades); this is the rest."""
+    found = []
+    try:
+        text = run(["apt", "list", "--upgradable"], capture_output=True, text=True, timeout=120,
+                   env=dict(os.environ, LANG="C")).stdout
+        found += [f"apt:{line.split('/')[0]}" for line in text.splitlines() if "[upgradable from:" in line]
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        text = run(["flatpak", "remote-ls", "--updates", "--app", "--columns=application"], capture_output=True,
+                   text=True, timeout=120).stdout
+        found += [f"flatpak:{l.strip()}" for l in text.splitlines() if l.strip() and l.strip() != "Application ID"]
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return sorted(set(found))
+
+
+def told_file() -> str:
+    return os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"),
+                        "paragon", "updates-told")
+
+
+def news_of(found: list[str]) -> list[str]:
+    """The updates not told before (the same waiting updates aren't announced every day)."""
+    try:
+        told = set(open(told_file(), encoding="utf-8").read().split())
+    except OSError:
+        told = set()
+    return [f for f in found if f not in told]
+
+
+def set_told(found: list[str]) -> None:
+    os.makedirs(os.path.dirname(told_file()), exist_ok=True)
+    with open(told_file(), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(found) + "\n")

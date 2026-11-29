@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.8
+
+- **One update notice.** Discover's update notifier no longer starts at sign-in; PR7-OS's daily check now also counts
+  Debian's and Flathub's updates and tells you once per new set (UPDATE opens PR7-SW's Updates page).
+- **Your launcher's favourites follow the family.** Hidden KDE apps in your favourites (Dolphin, System Settings,
+  Konsole …) become their family apps (PR7-E, PR7-SS, PR7-TM …) in the same place, once: one you add back yourself stays.
+- **DEFAULT APPS in PR7-SS.** What opens web links, email, folders, text, pictures, music, video, PDFs and archives,
+  and which terminal Plasma uses: every installed app that can, the family's first. Your choice wins over PR7-OS's.
+
 ## 0.14.7
 
 - PR7-SW fetches Flathub's catalogue itself (once a day, and with CHECK NOW): Discover used to, and with it out of

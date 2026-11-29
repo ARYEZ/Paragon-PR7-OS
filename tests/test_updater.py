@@ -85,7 +85,10 @@ def tools(tmp_path):
     script("apt-get", f'echo "apt-get $*" >> "{log}"\necho "Setting up stand-in ..."\n')
     script("dpkg-query", 'printf "paragon-pr7os-updates\\t0.1.1\\tinstalled\\n"\n')
     script("notify-send", f'echo "notify-send $*" >> "{log}"\ncat "{tmp_path}/answer" 2>/dev/null\n')
-    return {"bin": bin_dir, "log": log, "answer": tmp_path / "answer"}
+    script("apt", f'cat "{tmp_path}/apt-upgradable" 2>/dev/null\n')           # nothing newer unless a test says so
+    script("flatpak", f'cat "{tmp_path}/flatpak-updates" 2>/dev/null\n')
+    script("pr7-sw", f'echo "pr7-sw $*" >> "{log}"\n')
+    return {"bin": bin_dir, "log": log, "answer": tmp_path / "answer", "dir": tmp_path}
 
 
 @pytest.fixture
@@ -386,3 +389,32 @@ def test_whats_new_window(tmp_path, monkeypatch, qapp):
     assert "0.14.2" in text and "Third." in text and "Second with code." in text and "First." not in text
     w.close()
     assert u.seen() == "0.14.2"                                        # closing it marks them seen
+
+
+def test_check_tells_debian_and_flathub_updates_once(env, tools):
+    """No PR7-OS update to tell (this one skipped): the daily check counts Debian's and Flathub's (Discover's notifier
+    is off), tells once per new set, and UPDATE opens PR7-SW's Updates page."""
+    settings = Path(env["XDG_CONFIG_HOME"]) / "paragon/pr7os-update.json"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(json.dumps({"skip": VERSION}))
+    (tools["dir"] / "apt-upgradable").write_text(
+        "Listing...\nvim-tiny/stable 2:9.1.1231-1 amd64 [upgradable from: 2:9.1.1230-1]\n")
+    (tools["dir"] / "flatpak-updates").write_text("Application ID\ncom.valvesoftware.Steam\n")
+    assert load().other_updates() == ["apt:vim-tiny", "flatpak:com.valvesoftware.Steam"]
+    tools["answer"].write_text("update\n")
+    check = [sys.executable, str(UPD / "pr7os-update"), "--check"]
+    subprocess.run(check, env=env, timeout=60, check=True)
+    calls = tools["log"].read_text()
+    assert "2 app updates are ready" in calls and "--action=update=UPDATE" in calls
+    import time
+    for _ in range(50):                                                 # PR7-SW is started on its own
+        if "pr7-sw updates" in tools["log"].read_text():
+            break
+        time.sleep(.1)
+    assert "pr7-sw updates" in tools["log"].read_text()
+    tools["log"].write_text("")
+    subprocess.run(check, env=env, timeout=60, check=True)
+    assert "app updates" not in tools["log"].read_text()                # the same ones: not told again
+    (tools["dir"] / "flatpak-updates").write_text("com.valvesoftware.Steam\norg.gimp.GIMP\n")
+    subprocess.run(check, env=env, timeout=60, check=True)
+    assert "3 app updates are ready" in tools["log"].read_text()        # something new: told (the whole count)

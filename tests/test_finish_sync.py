@@ -98,3 +98,46 @@ def test_the_paragon_icons_once_from_breeze(desk, tmp_path, monkeypatch):
     (cfg / "kdeglobals").write_text("[Icons]\nTheme=Papirus\n")      # a theme you chose
     mod.Sync()
     assert calls.read_text().split() == ["Paragon-Dark"] and (cfg / "paragon/icons-paragon").exists()
+
+
+def test_hidden_apps_in_favourites_become_family_apps(desk, tmp_path, monkeypatch):
+    """At sign-in, each hidden KDE app in the launcher's favourites is swapped for its family app through Plasma's
+    activity manager (a stand-in qdbus6 that keeps the links as the real one does), the saved order keeps its place,
+    once per app: Dolphin added back later stays."""
+    mod, cfg, _ = desk
+    links = tmp_path / "links"
+    links.write_text("applications:org.kde.dolphin.desktop :global\napplications:systemsettings.desktop :global\n"
+                     "applications:firefox-esr.desktop :global\n")
+    calls = tmp_path / "qdbus.log"
+    qdbus = tmp_path / "qdbus6"
+    qdbus.write_text(f'''#!/bin/sh
+echo "$*" >> "{calls}"
+case "$3" in
+  *CurrentActivity) echo act-1 ;;
+  *.IsResourceLinkedToActivity) grep -qxF "$5 $6" "{links}" && echo true || echo false ;;
+  *.UnlinkResourceFromActivity) grep -vxF "$5 $6" "{links}" > "{links}.n"; mv "{links}.n" "{links}" ;;
+  *.LinkResourceToActivity) echo "$5 $6" >> "{links}" ;;
+esac
+''')
+    qdbus.chmod(0o755)
+    monkeypatch.setattr(mod, "QDBUS", str(qdbus))
+    (cfg / "kactivitymanagerd-statsrc").write_text(
+        "[Favorites-org.kde.plasma.kickoff.favorites.instance-3-global]\nordering=applications:systemsettings.desktop,"
+        "applications:org.kde.dolphin.desktop,applications:firefox-esr.desktop\n")
+    swapped = mod.family_favourites()
+    assert sorted(swapped) == [("org.kde.dolphin.desktop", "pr7-e.desktop"), ("systemsettings.desktop", "pr7-ss.desktop")]
+    have = links.read_text().split("\n")
+    assert "applications:pr7-e.desktop :global" in have and "applications:pr7-ss.desktop :global" in have
+    assert "applications:org.kde.dolphin.desktop :global" not in have
+    assert "applications:firefox-esr.desktop :global" in have                 # Firefox isn't hidden: left alone
+    order = (cfg / "kactivitymanagerd-statsrc").read_text()
+    assert "ordering=applications:pr7-ss.desktop,applications:pr7-e.desktop,applications:firefox-esr.desktop" in order
+    links.write_text(links.read_text() + "applications:org.kde.dolphin.desktop :global\n")   # you put Dolphin back
+    assert mod.family_favourites() == []                                       # done once: it stays
+    assert "applications:org.kde.dolphin.desktop :global" in links.read_text()
+
+
+def test_favourites_wait_for_plasma(desk, tmp_path, monkeypatch):
+    mod, cfg, _ = desk
+    monkeypatch.setattr(mod, "QDBUS", str(tmp_path / "missing"))
+    assert mod.family_favourites() == [] and not (cfg / "paragon/favourites-family").exists()   # next sign-in again

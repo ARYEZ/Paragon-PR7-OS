@@ -57,17 +57,37 @@ def whats_new() -> int:
     return 0
 
 
+NOTIFY = os.environ.get("PR7OS_NOTIFY", "notify-send")
+
+
+def check_others() -> int:
+    """Debian's and Flathub's updates (Discover's notifier is switched off): one notice when there's something new,
+    UPDATE opens PR7-SW's Updates page."""
+    found = u.other_updates()
+    if not u.news_of(found):
+        return 0
+    n = len(found)
+    done = subprocess.run([NOTIFY, "-a", "Paragon PR7-OS", "-i", "paragon-pr7-sw", "--action=update=UPDATE",
+                           "--action=later=LATER", f"{n} app update{'s are' if n != 1 else ' is'} ready",
+                           "From Debian and Flathub. PR7-SW installs them all (a snapshot first)."],
+                          capture_output=True, text=True)
+    u.set_told(found)
+    if done.stdout.strip() == "update":
+        subprocess.Popen(["pr7-sw", "updates"], start_new_session=True)
+    return 0
+
+
 def check() -> int:
     try:
         info = u.latest()
     except u.UpdateError as e:
         print(e)
-        return 0                                      # offline: say nothing, try again tomorrow
+        return check_others()                         # PR7-OS's server unreachable: Debian's may still be told
     have = u.installed()
     pkgs = [] if u.is_older(info, have) else u.pending(info["manifest"], have)      # never offers going back
     if not pkgs or u.skipped() == info["version"]:
-        return 0
-    done = subprocess.run(["notify-send", "-a", "Paragon PR7-OS", "-i", "pr7os",
+        return check_others()
+    done = subprocess.run([NOTIFY, "-a", "Paragon PR7-OS", "-i", "pr7os",
                            "--action=update=UPDATE", "--action=later=LATER", "--action=skip=SKIP THIS VERSION",
                            f"Paragon PR7-OS {info['version']} is ready",
                            "The new look, apps and fixes. Updating takes a minute or two."],

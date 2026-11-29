@@ -243,3 +243,54 @@ def test_core_pieces(tmp_path):
     small = ss_core.Screen("eDP-1", "", True, 0, 0, 1920, 1080, 1.0, 1, 2)
     assert ss_core.snap_beside(small, [big], 2600, 40) == (2560, 0)          # touching its right edge, tops lined up
     assert ss_core.snap_beside(small, [big], 100, 1500) == (0, 1440)          # below it
+
+
+def test_default_apps_reads_and_writes_what_plasma_reads(ss, tmp_path, monkeypatch):
+    """Each kind of file shows the apps that open it (the family's first, KDE's hidden ones still choosable) and the
+    current choice (yours over PR7-OS's); a choice lands in your mimeapps.list only, the rest of it kept."""
+    w, tools, _ = ss
+    apps = tmp_path / "apps"
+    apps.mkdir()
+    def entry(name, text):
+        (apps / name).write_text("[Desktop Entry]\nType=Application\n" + text)
+    entry("pr7-e.desktop", "Name=PR7-E Files\nExec=pr7-e %F\nMimeType=inode/directory;\nX-KDE-Paragon=true\n")
+    entry("org.kde.dolphin.desktop", "Name=Dolphin\nExec=dolphin %u\nMimeType=inode/directory;\nNoDisplay=true\n"
+          "X-Paragon-Instead=PR7-E\n")
+    entry("okularApplication_pdf.desktop", "Name=Okular\nMimeType=application/pdf;\nNoDisplay=true\n")  # a helper
+    entry("pr7-r.desktop", "Name=PR7-R PDF\nExec=pr7-r %F\nMimeType=application/pdf;\nX-KDE-Paragon=true\n")
+    entry("firefox-esr.desktop", "Name=Firefox ESR\nExec=firefox-esr %u\nMimeType=text/html;x-scheme-handler/https;\n")
+    entry("pr7-tm.desktop", "Name=PR7-TM Terminal\nExec=pr7-tm\nCategories=System;TerminalEmulator;\nX-KDE-Paragon=true\n")
+    entry("org.kde.konsole.desktop", "Name=Konsole\nExec=konsole\nCategories=System;TerminalEmulator;\n")
+    xdg = tmp_path / "xdg"
+    xdg.mkdir()
+    (xdg / "mimeapps.list").write_text("[Default Applications]\ninode/directory=pr7-e.desktop\n"
+                                       "application/pdf=pr7-r.desktop\nx-scheme-handler/https=firefox-esr.desktop\n")
+    monkeypatch.setenv("PR7OS_APPS_DIRS", str(apps))
+    monkeypatch.setenv("XDG_CONFIG_DIRS", str(xdg))
+    mine = tmp_path / "config" / "mimeapps.list"
+    mine.parent.mkdir(parents=True, exist_ok=True)
+    mine.write_text("[Added Associations]\ntext/plain=pr7-w.desktop;\n\n[Default Applications]\nimage/png=x.desktop\n")
+    w.choose("defaults")
+    page = w.pages["defaults"]
+    files = page.boxes["FILES AND FOLDERS"]
+    assert [files.itemData(i) for i in range(files.count())] == ["pr7-e.desktop", "org.kde.dolphin.desktop"]
+    assert files.currentData() == "pr7-e.desktop"                               # PR7-OS's choice
+    assert [page.boxes["PDF"].itemData(i) for i in range(page.boxes["PDF"].count())] == ["pr7-r.desktop"]
+    files.setCurrentIndex(1)                                                    # you'd rather have Dolphin
+    text = mine.read_text()
+    assert "inode/directory=org.kde.dolphin.desktop" in text and "image/png=x.desktop" in text
+    assert "[Added Associations]\ntext/plain=pr7-w.desktop;" in text           # the rest kept
+    assert ["kbuildsycoca6"] in tools.calls
+    import ss_core
+    assert ss_core.default_for("inode/directory") == "org.kde.dolphin.desktop"  # yours now wins over PR7-OS's
+    web = page.boxes["WEB BROWSER"]
+    web.setCurrentIndex(web.findData("firefox-esr.desktop"))
+    page.choose("WEB BROWSER", ss_core.DEFAULT_GROUPS[0][1], "firefox-esr.desktop")
+    assert ["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", "BrowserApplication",
+            "firefox-esr.desktop"] in tools.calls
+    term = page.boxes["TERMINAL"]
+    term.setCurrentIndex(term.findData("org.kde.konsole.desktop"))
+    assert ["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", "TerminalService",
+            "org.kde.konsole.desktop"] in tools.calls
+    assert ["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", "TerminalApplication",
+            "konsole"] in tools.calls

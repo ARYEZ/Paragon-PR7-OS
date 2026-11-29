@@ -1,6 +1,6 @@
 """Paragon PR7-SS: the family's settings for PR7-OS (PySide6 from the apps' environment), as the approved mock-up shows.
 
-    THIS PC     DISPLAY (screens as they sit, resolution / refresh / size / rotation / HDR / main screen, kept only when
+    THIS PC     DEFAULT APPS (what opens what), DISPLAY (screens as they sit, resolution / refresh / size / rotation / HDR / main screen, kept only when
                 you say so within 15 s; NIGHT LIGHT), SOUND (outputs and inputs with volume and live level bars),
                 NETWORK (Wi-Fi, cable, hotspot, airplane mode, the firewall, Tailscale), BLUETOOTH, POWER, USERS, UPDATES
     PARAGON     APPEARANCE (the family's finish, the font), REMOTE ACCESS (SSH, remote desktop, its account, anywhere),
@@ -852,6 +852,64 @@ class UpdatesPage(ui.Page):
             self.now.title.setText("UP TO DATE")
 
 
+# ================================================================== DEFAULT APPS
+class DefaultAppsPage(ui.Page):
+    """What opens what: each kind of file, every installed app that opens it (the family's first), written to your
+    mimeapps.list as Plasma's own page would; the browser and the terminal also in Plasma's kdeglobals keys."""
+
+    def __init__(self, win: "Window"):
+        super().__init__("DEFAULT APPS", "WHAT OPENS WHEN YOU DOUBLE-CLICK A FILE OR A LINK. PR7-OS STARTS WITH THE "
+                                         "FAMILY'S APPS; CHANGE ANY OF THEM HERE.")
+        self.win = win
+        self.card = ui.Card("OPENS WITH")
+        self.add(self.card)
+        self.status = self.add(ui.label("", "dim"))
+        self.finish()
+
+    def refresh(self):
+        self.card.clear()
+        entries = core.installed_entries()
+        self.boxes = {}
+        for title, mimes in core.DEFAULT_GROUPS:
+            apps = core.apps_for(mimes, entries)
+            if not apps:
+                continue
+            now = core.default_for(mimes[0], entries)
+            box = combo([(a.name.upper() + ("" if a.family or not now else ""), a.id) for a in apps], now or None)
+            if not now:
+                box.insertItem(0, "NOTHING CHOSEN", "")
+                box.setCurrentIndex(0)
+            box.currentIndexChanged.connect(lambda _i, t=title, m=mimes, b=box: self.choose(t, m, b.currentData()))
+            self.boxes[title] = box
+            self.card.row(title, box)
+        terms = core.terminals(entries)
+        if terms:
+            now = core._read(self.win.query, "kdeglobals", ["General"], "TerminalService", "")
+            box = combo([(a.name.upper(), a.id) for a in terms], now or None)
+            box.currentIndexChanged.connect(lambda _i, b=box: self.choose_terminal(b.currentData(), terms))
+            self.boxes["TERMINAL"] = box
+            self.card.row("TERMINAL", box)
+
+    def choose(self, title: str, mimes: tuple[str, ...], app_id: str):
+        if not app_id:
+            return
+        core.set_default(app_id, mimes)
+        if title == "WEB BROWSER":
+            entry = next(e for e, _ in core.installed_entries().values() if e.id == app_id)
+            for c in core.kde_default_args("browser", entry):
+                self.win.configure(c)
+        self.win.configure(["kbuildsycoca6"])               # Plasma reads the new choice at once
+        self.status.setText(f"{title}: SAVED.")
+
+    def choose_terminal(self, app_id: str, terms):
+        entry = next((e for e in terms if e.id == app_id), None)
+        if entry is None:
+            return
+        for c in core.kde_default_args("terminal", entry):
+            self.win.configure(c)
+        self.status.setText("TERMINAL: SAVED.")
+
+
 # ================================================================== APPEARANCE
 class AppearancePage(ui.Page):
     def __init__(self, win: "Window"):
@@ -1076,6 +1134,7 @@ PAGES = [("display", "DISPLAY", DisplayPage, "screen monitor resolution refresh 
          ("bluetooth", "BLUETOOTH", BluetoothPage, "headphones mouse pair"),
          ("power", "POWER", PowerPage, "sleep screen off battery power button"),
          ("users", "USERS", UsersPage, "accounts password lock sign in"),
+         ("defaults", "DEFAULT APPS", DefaultAppsPage, "default apps open with browser terminal file types mime"),
          ("updates", "UPDATES", UpdatesPage, "update upgrade version go back")]
 PARAGON = [("appearance", "APPEARANCE", AppearancePage, "finish obsidian aurora font dark light theme"),
            ("remote", "REMOTE ACCESS", RemotePage, "ssh remote desktop rdp tailscale anywhere"),

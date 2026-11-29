@@ -626,3 +626,166 @@ def security_stamp(root: str = "/") -> float | None:
         except OSError:
             continue
     return None
+
+
+# ================================================================== DEFAULT APPS (what opens what: mimeapps.list)
+IMAGES = ("image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", "image/tiff", "image/avif", "image/heic")
+VIDEO = ("video/mp4", "video/x-matroska", "video/webm", "video/x-msvideo", "video/quicktime", "video/mpeg")
+AUDIO = ("audio/mpeg", "audio/flac", "audio/ogg", "audio/x-wav", "audio/mp4", "audio/aac", "audio/x-opus+ogg")
+ARCHIVES = ("application/zip", "application/x-7z-compressed", "application/x-rar", "application/vnd.rar",
+            "application/x-tar", "application/x-compressed-tar", "application/x-xz-compressed-tar",
+            "application/x-bzip-compressed-tar", "application/gzip", "application/x-xz", "application/zstd")
+# (what it's called, every type the choice is written for; the first is the one asked about)
+DEFAULT_GROUPS = [("WEB BROWSER", ("x-scheme-handler/https", "x-scheme-handler/http", "text/html",
+                                   "application/xhtml+xml")),
+                  ("EMAIL", ("x-scheme-handler/mailto",)),
+                  ("FILES AND FOLDERS", ("inode/directory",)),
+                  ("TEXT", ("text/plain",)),
+                  ("PICTURES", IMAGES), ("MUSIC", AUDIO), ("VIDEO", VIDEO),
+                  ("PDF", ("application/pdf",)), ("ARCHIVES", ARCHIVES)]
+
+
+def _dirs(var: str, default: str) -> list[str]:
+    return [d for d in (os.environ.get(var) or default).split(":") if d]
+
+
+def app_dirs() -> list[str]:
+    """Where menu entries are, in precedence order (yours first)."""
+    if os.environ.get("PR7OS_APPS_DIRS"):
+        return _dirs("PR7OS_APPS_DIRS", "")
+    home = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return [os.path.join(d, "applications") for d in
+            [home] + _dirs("XDG_DATA_DIRS", "/usr/local/share:/usr/share") + ["/var/lib/flatpak/exports/share"]]
+
+
+def user_mimeapps() -> str:
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "mimeapps.list")
+
+
+def mimeapps_files() -> list[str]:
+    """The mimeapps.list files Plasma reads, in order: yours, then the system's (PR7-OS's family defaults)."""
+    return [user_mimeapps()] + [os.path.join(d, "mimeapps.list") for d in _dirs("XDG_CONFIG_DIRS", "/etc/xdg")] + \
+        [os.path.join(d, "mimeapps.list") for d in app_dirs()]
+
+
+def _entries(path: str) -> dict[str, str]:
+    keys, main = {}, False
+    try:
+        for line in open(path, encoding="utf-8", errors="replace"):
+            if line.startswith("["):
+                if main:
+                    break
+                main = line.strip() == "[Desktop Entry]"
+                continue
+            if main and "=" in line:
+                k, v = line.rstrip("\n").split("=", 1)
+                keys.setdefault(k.strip(), v.strip())
+    except OSError:
+        pass
+    return keys
+
+
+@dataclass
+class AppEntry:
+    id: str                         # the menu entry's file name (pr7-e.desktop)
+    name: str
+    family: bool
+    exec: str = ""
+
+
+def installed_entries() -> dict[str, tuple[AppEntry, dict]]:
+    """Every menu entry, yours over the system's: {id: (entry, its keys)}. Helper entries hidden by their own makers
+    are left out; KDE's apps hidden by PR7-OS (X-Paragon-Instead) stay choosable."""
+    found = {}
+    for d in app_dirs():
+        try:
+            names = sorted(os.listdir(d))
+        except OSError:
+            continue
+        for n in names:
+            if not n.endswith(".desktop") or n in found:
+                continue
+            keys = _entries(os.path.join(d, n))
+            if keys.get("Type", "Application") != "Application" or keys.get("Hidden", "").lower() == "true":
+                continue
+            if keys.get("NoDisplay", "").lower() == "true" and "X-Paragon-Instead" not in keys:
+                continue
+            found[n] = (AppEntry(n, keys.get("Name", n[:-8]), keys.get("X-KDE-Paragon") == "true",
+                                 keys.get("Exec", "").split(" ")[0]), keys)
+    return found
+
+
+def apps_for(mimes: tuple[str, ...], entries=None) -> list[AppEntry]:
+    """The apps that open any of these types, the family's first."""
+    entries = entries if entries is not None else installed_entries()
+    out = [e for e, keys in entries.values()
+           if any(m in keys.get("MimeType", "").split(";") for m in mimes)]
+    return sorted(out, key=lambda e: (not e.family, e.name.casefold()))
+
+
+def default_for(mime: str, entries=None) -> str:
+    """The app that opens a type now: the first [Default Applications] line naming an installed app."""
+    entries = entries if entries is not None else installed_entries()
+    for path in mimeapps_files():
+        section = ""
+        try:
+            lines = open(path, encoding="utf-8", errors="replace").read().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            if line.startswith("["):
+                section = line.strip()
+            elif section == "[Default Applications]" and line.split("=", 1)[0].strip() == mime:
+                for app in line.split("=", 1)[1].split(";"):
+                    if app.strip() in entries:
+                        return app.strip()
+    return ""
+
+
+def set_default(app_id: str, mimes: tuple[str, ...], path: str | None = None) -> None:
+    """Your mimeapps.list says app_id opens these types; every other line stays as it was."""
+    path = path or user_mimeapps()
+    try:
+        lines = open(path, encoding="utf-8").read().splitlines()
+    except OSError:
+        lines = []
+    if "[Default Applications]" not in [l.strip() for l in lines]:
+        lines += ([""] if lines else []) + ["[Default Applications]"]
+    out, section, written = [], "", set()
+    for line in lines:
+        if line.startswith("["):
+            if section == "[Default Applications]":
+                out += [f"{m}={app_id}" for m in mimes if m not in written]
+                written.update(mimes)
+            section = line.strip()
+            out.append(line)
+            continue
+        key = line.split("=", 1)[0].strip()
+        if section == "[Default Applications]" and key in mimes:
+            if key not in written:
+                out.append(f"{key}={app_id}")
+                written.add(key)
+            continue
+        out.append(line)
+    if section == "[Default Applications]":
+        out += [f"{m}={app_id}" for m in mimes if m not in written]
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    with open(path + ".part", "w", encoding="utf-8") as fh:
+        fh.write("\n".join(out).strip("\n") + "\n")
+    os.replace(path + ".part", path)
+
+
+def terminals(entries=None) -> list[AppEntry]:
+    entries = entries if entries is not None else installed_entries()
+    return sorted((e for e, keys in entries.values() if "TerminalEmulator" in keys.get("Categories", "").split(";")),
+                  key=lambda e: (not e.family, e.name.casefold()))
+
+
+def kde_default_args(kind: str, app: AppEntry) -> list[list[str]]:
+    """Plasma's own keys for the browser and the terminal (kdeglobals [General])."""
+    def w(key: str, value: str) -> list[str]:
+        return ["kwriteconfig6", "--file", "kdeglobals", "--group", "General", "--key", key, value]
+    if kind == "browser":
+        return [w("BrowserApplication", app.id)]
+    return [w("TerminalService", app.id), w("TerminalApplication", app.exec or app.id[:-8])]

@@ -131,7 +131,8 @@ def python_version(venv: Path) -> str:
 
 # any app's menu entry installed or updated: KDE's duplicates hidden again, LibreOffice's renamed, its icon on the key
 # (setup_look.py's light pass: postinst gets the trigger names)
-MENU_TRIGGERS = "interest-noawait /usr/share/applications\n"
+MENU_TRIGGERS = ("interest-noawait /usr/share/applications\n"
+                 "interest-noawait /etc/xdg/autostart/org.kde.discover.notifier.desktop\n")
 
 SCRIPTS = {
     "paragon-pr7os-look": {

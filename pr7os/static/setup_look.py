@@ -332,18 +332,24 @@ HIDE = {"org.kde.dolphin.desktop": "PR7-E", "org.kde.kate.desktop": "PR7-W", "or
         "systemsettings.desktop": "PR7-SS", "org.kde.discover.desktop": "PR7-SW"}
 
 
-def hidden_entry(original: str, instead: str) -> str:
-    """The entry as KDE wrote it, with NoDisplay=true in its [Desktop Entry] group (menus and search skip it; Open
-    with and other programs still find it)."""
+# autostart entries the family replaces: Discover's update notifier (PR7-OS's daily check tells about every update and
+# opens PR7-SW). Hidden=true in an autostart entry = not started.
+AUTOSTART = Path(os.environ.get("PR7OS_AUTOSTART", "/etc/xdg/autostart"))
+AUTOSTART_OFF = {"org.kde.discover.notifier.desktop": "PR7-OS update check"}
+
+
+def hidden_entry(original: str, instead: str, key: str = "NoDisplay") -> str:
+    """The entry as KDE wrote it, with NoDisplay=true (menus and search skip it; Open with and other programs still
+    find it) or, for an autostart entry, Hidden=true (not started) in its [Desktop Entry] group."""
     out, main = [], False
     for line in original.splitlines():
         if line.startswith("["):
             main = line.strip() == "[Desktop Entry]"
             out.append(line)
             if main:
-                out += ["NoDisplay=true", f"X-Paragon-Instead={instead}"]
+                out += [f"{key}=true", f"X-Paragon-Instead={instead}"]
             continue
-        if main and line.split("=", 1)[0].strip() in ("NoDisplay", "X-Paragon-Instead"):
+        if main and line.split("=", 1)[0].strip() in (key, "X-Paragon-Instead"):
             continue
         out.append(line)
     return "\n".join(out) + "\n"
@@ -365,11 +371,28 @@ def hide_duplicates() -> None:
             target.write_text(text, encoding="utf-8")
 
 
+def autostart_off() -> None:
+    """Discover's notifier not started at sign-in (its entry set aside, a Hidden=true copy in place)."""
+    if not shutil.which("dpkg-divert"):
+        return
+    for entry, instead in AUTOSTART_OFF.items():
+        target = AUTOSTART / entry
+        if not _divert(target) or not _orig(target).exists():
+            continue
+        text = hidden_entry(_orig(target).read_text(encoding="utf-8"), instead, key="Hidden")
+        if target.is_symlink():
+            target.unlink()
+        if not target.exists() or target.read_text(encoding="utf-8") != text:
+            target.write_text(text, encoding="utf-8")
+
+
 def show_duplicates() -> None:
     if not shutil.which("dpkg-divert"):
         return
     for entry in HIDE:
         _undivert(APPS / entry)
+    for entry in AUTOSTART_OFF:
+        _undivert(AUTOSTART / entry)
 
 
 # --------------------------------------------------------------------------- the account picture
@@ -632,6 +655,7 @@ def key_icons() -> None:
 def menus() -> None:
     """What an app's install or update needs: KDE's duplicates hidden, every shown app's icon on the key."""
     hide_duplicates()
+    autostart_off()
     libreoffice_menu()
     key_icons()
 
@@ -654,6 +678,7 @@ def configure(strict: bool) -> None:
     libreoffice_menu()
     libreoffice_leftovers()
     hide_duplicates()
+    autostart_off()
     icon_themes()
     key_icons()
     skel_faces()
@@ -696,7 +721,7 @@ def main(argv: list[str]) -> int:
     os.umask(0o022)
     if argv[0] == "triggered":                     # dpkg's trigger names: only menu entries -> the light pass
         names = " ".join(argv[1:]).split()
-        if names and all(n.startswith(str(APPS)) for n in names):
+        if names and all(n.startswith((str(APPS), str(AUTOSTART))) for n in names):
             menus()
         else:
             configure(False)

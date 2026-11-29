@@ -126,11 +126,97 @@ def paragon_icons(finish: str | None) -> str:
     return done
 
 
+QDBUS = os.environ.get("PR7OS_QDBUS", "qdbus6")
+AGENT = "org.kde.plasma.favorites.applications"         # Kickoff / Kicker's favourites in Plasma's activity manager
+LINKING = ["org.kde.ActivityManager", "/ActivityManager/Resources/Linking"]
+LINK = "org.kde.ActivityManager.ResourcesLinking."     # qdbus6 takes interface.method as one word
+
+
+def replacements() -> dict[str, str]:
+    """KDE's hidden apps (setup_look.HIDE) -> the family app's menu entry that does their job."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import setup_look
+    out = {}
+    for entry, instead in setup_look.HIDE.items():
+        out[entry] = "firefox-esr.desktop" if instead == "Firefox" else instead.lower() + ".desktop"
+    return out
+
+
+def _qdbus(*args: str) -> tuple[bool, str]:
+    try:
+        done = subprocess.run([QDBUS, *args], capture_output=True, text=True, timeout=10)
+        return done.returncode == 0, done.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return False, ""
+
+
+def favourites_file() -> str:
+    return os.path.join(config_home(), "paragon", "favourites-family")
+
+
+def family_favourites() -> list[tuple[str, str]]:
+    """Your launcher's favourites: each hidden KDE app (Dolphin, System Settings ...) swapped for its family app, once
+    per app (remembered in favourites-family: one you add back yourself later stays). Through the activity manager's
+    own linking calls, which Kickoff follows at once; its saved order gets the new name in the old one's place."""
+    try:
+        done_before = set(open(favourites_file(), encoding="utf-8").read().split())
+    except OSError:
+        done_before = set()
+    todo = {k: v for k, v in replacements().items() if k not in done_before}
+    if not todo:
+        return []
+    ok, current = _qdbus("org.kde.ActivityManager", "/ActivityManager/Activities",
+                         "org.kde.ActivityManager.Activities.CurrentActivity")
+    if not ok:
+        return []                                       # Plasma not there yet: the next sign-in tries again
+    activities = [":global"] + ([current] if current else [])
+    swapped = []
+    for old, new in todo.items():
+        for act in activities:
+            if _qdbus(*LINKING, LINK + "IsResourceLinkedToActivity", AGENT, f"applications:{old}", act)[1] != "true":
+                continue
+            _qdbus(*LINKING, LINK + "UnlinkResourceFromActivity", AGENT, f"applications:{old}", act)
+            if _qdbus(*LINKING, LINK + "IsResourceLinkedToActivity", AGENT, f"applications:{new}", act)[1] != "true":
+                _qdbus(*LINKING, LINK + "LinkResourceToActivity", AGENT, f"applications:{new}", act)
+            swapped.append((old, new))
+    order = os.path.join(config_home(), "kactivitymanagerd-statsrc")
+    try:
+        lines = open(order, encoding="utf-8").read().splitlines()
+    except OSError:
+        lines = []
+    changed = False
+    for i, line in enumerate(lines):
+        if not line.startswith("ordering="):
+            continue
+        items = line[len("ordering="):].split(",")
+        new_items = []
+        for it in items:
+            name = it[len("applications:"):] if it.startswith("applications:") else ""
+            if name in todo:
+                it = f"applications:{todo[name]}"
+            if it not in new_items:
+                new_items.append(it)
+        if new_items != items:
+            lines[i] = "ordering=" + ",".join(new_items)
+            changed = True
+    if changed:
+        with open(order, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines) + "\n")
+    os.makedirs(os.path.dirname(favourites_file()), exist_ok=True)
+    with open(favourites_file(), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(sorted(done_before | set(todo))) + "\n")
+    return swapped
+
+
 class Sync:
     def __init__(self):
         self.last_family = family()
         self.last_plasma = plasma()
         paragon_icons(self.last_family or self.last_plasma)
+        try:
+            family_favourites()
+        except Exception:  # noqa: BLE001 - the launcher's favourites never stop the finish keeping together
+            pass
         marker = os.path.join(config_home(), "paragon", "apply-at-sign-in")
         if os.path.exists(marker):                       # settings copied in (Welcome's COPY MY SETTINGS): they win
             try:

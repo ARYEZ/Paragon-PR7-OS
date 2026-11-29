@@ -183,8 +183,8 @@ echo "key icons: $n apps on the family key: $(ls /usr/share/icons/Paragon/apps/p
 # fetched it with appstream installed) and the helper installs (simulated) and refuses what would break PR7-OS
 apt-get update -qq > /dev/null 2>&1 || true
 pr7-ss --selftest /tmp/ss.json || { cat /tmp/ss.json; fail "pr7-ss --selftest failed"; }
-python3 -c "import json; d = json.load(open('/tmp/ss.json')); assert d['ok'] and len(d['pages']) == 10, d" \
-    || fail "PR7-SS doesn't have its ten pages"
+python3 -c "import json; d = json.load(open('/tmp/ss.json')); assert d['ok'] and len(d['pages']) == 11, d" \
+    || fail "PR7-SS doesn't have its eleven pages"
 pr7-sw --selftest /tmp/sw.json || { cat /tmp/sw.json; fail "pr7-sw --selftest failed"; }
 python3 -c "import json; d = json.load(open('/tmp/sw.json')); assert d['ok'] and d['debian'] > 300, d" \
     || { cat /tmp/sw.json; fail "PR7-SW didn't read Debian's catalogue"; }
@@ -200,3 +200,7 @@ grep -q "paragon-pr7os" /tmp/swh.log || fail "the software helper didn't say why
 [ ! -f /usr/share/applications/org.kde.discover.desktop ] \
     || grep -qx 'NoDisplay=true' /usr/share/applications/org.kde.discover.desktop || fail "Discover is still in the menu"
 echo "PR7-SS / PR7-SW: selftests passed, the helper installs and refuses as it should"
+# Discover's update notifier isn't started (PR7-OS's daily check tells about Debian's and Flathub's updates too)
+n=/etc/xdg/autostart/org.kde.discover.notifier.desktop
+[ ! -f $n ] || grep -qx 'Hidden=true' $n || fail "Discover's update notifier still starts at sign-in"
+echo "Discover's notifier: $( [ -f $n ] && echo 'switched off' || echo 'not installed')"

@@ -140,6 +140,14 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   `family_for`), `pr7os-software-helper` (pkexec: install / remove (apt-get -s first, PROTECTED refused) / upgrade
   (snapshot) / refresh). Jobs one at a time (`Window.runner` in tests). Icons 7SS / 7SW / 7OS by assets. HIDE has
   systemsettings / discover. CI: both `--selftest`s, PR7-SW on Debian's real DEP-11, the helper simulated.
+- **0.14.8**: `setup_look.AUTOSTART_OFF` (Discover's notifier: diverted, a Hidden=true copy; light pass on its trigger);
+  `pr7os-update --check` -> `check_others` (`pr7os_update.other_updates`: apt list --upgradable + flatpak remote-ls,
+  told once per new set in ~/.config/paragon/updates-told, UPDATE starts `pr7-sw updates`). finish_sync's
+  `family_favourites`: KAMD's ResourcesLinking over qdbus6 (`service path interface.method` as ONE word), agent
+  org.kde.plasma.favorites.applications, :global + the current activity; HIDE's ids swapped once each (favourites-family)
+  and kactivitymanagerd-statsrc's ordering= rewritten in place. PR7-SS DEFAULT APPS: ss_core `DEFAULT_GROUPS`,
+  `installed_entries` (NoDisplay helpers out, X-Paragon-Instead in), `default_for` (mimeapps.list files in Plasma's
+  order), `set_default` (your mimeapps.list, other lines kept) + kbuildsycoca6; browser / terminal in kdeglobals.
 - **Remote desktop signed out / awake** (0.11.1): TURN ON runs `welcome.network_for_everyone` in the session (nmcli:
   active Wi-Fi / Ethernet -> connection.permissions "", an agent-owned Wi-Fi psk read with -s and stored with
   psk-flags 0); `static/system/pr7os-remote-awake` (+ .service, enabled by setup_system) holds `systemd-inhibit
