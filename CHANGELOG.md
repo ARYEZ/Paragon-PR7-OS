@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.0
+
+- **A new install image (ISO).** The newest one was 0.10.0; this one installs everything since: remote desktop
+  through xrdp with its own account, the stay-awake and no-sleep rules for it, the login screen on Wayland (and its
+  keyboard fix), Paragon Office (PR7-WD, PR7-SH, PR7-SL, PR7-OF) with its templates and family defaults, and the
+  smooth thread along the active window's top.
+- The boot test signs its remote desktop user out before the sleep check and requires remote desktop's stay-awake
+  hold to let go (it checks every 30 s); last time the check ran while the hold was still on.
+
 ## 0.13.13
 
 - **New documents start in the family look.** File > New in PR7-WD, PR7-SH and PR7-SL now starts from Paragon's own

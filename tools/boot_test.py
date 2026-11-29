@@ -538,6 +538,16 @@ def main(iso: str, out_dir: str) -> int:
         welcome_ok = font_ok and backups_ok and ssh_ok and drivers_ok and remote_ok
         # ---- sleep and wake: Plasma locks on the way down, the PC wakes to the lock screen, the password brings the
         # session back, and what runs in it still answers (Print -> PR7-Q, the PR7-IS service, a new app)
+        # the remote desktop test's user signs out, as a person would; pr7os-remote-awake (which holds sleep off while a
+        # remote connection is open, checking every 30 s) must then let go, or the PC would never sleep after remote use
+        m.guest("/bin/sh", ["-c", "loginctl terminate-user rdptest 2>/dev/null; true"])
+        released = False
+        for _ in range(18):
+            time.sleep(5)
+            if "Paragon PR7-OS" not in m.guest("/bin/sh", ["-c", "systemd-inhibit --list --no-pager 2>&1 || true"]):
+                released = True
+                break
+        inhibitors = m.guest("/bin/sh", ["-c", "systemd-inhibit --list --no-pager 2>&1; ss -Htn state established 2>&1"])
         m.guest("/bin/sh", ["-c", "(sleep 2; systemctl suspend) > /dev/null 2>&1 &"])
         slept = False
         for _ in range(15):
@@ -580,9 +590,10 @@ def main(iso: str, out_dir: str) -> int:
         shot.save(out / "wake_app.png")
         m.guest("/bin/sh", ["-c", "pkill -f 'python -m pr7e$' || true"])
         sleep_log = m.guest("/bin/sh", ["-c", "journalctl -b --no-pager -o cat | grep -E 'PM: suspend (entry|exit)' || true"])
-        (out / "sleep.txt").write_text(sleep_log)
-        sleep_ok = slept and running and "suspend exit" in sleep_log and woke_locked and print_after and is_after and e_after
-        result.append(f"sleep: {'slept' if slept else 'DID NOT SLEEP'}, {'woke' if running and 'suspend exit' in sleep_log else 'DID NOT WAKE'}; "
+        (out / "sleep.txt").write_text(sleep_log + "\n== before sleeping\n" + inhibitors)
+        sleep_ok = released and slept and running and "suspend exit" in sleep_log and woke_locked and print_after and is_after and e_after
+        result.append(f"sleep: remote desktop's stay-awake {'let go' if released else 'STILL HELD AFTER 90 S'}, "
+                      f"{'slept' if slept else 'DID NOT SLEEP'}, {'woke' if running and 'suspend exit' in sleep_log else 'DID NOT WAKE'}; "
                       f"after waking: lock screen {'shown' if woke_locked else 'NOT SHOWN'}, Print "
                       f"{'answered' if print_after else 'NOTHING HAPPENED'}, PR7-IS {'running' if is_after else 'NOT RUNNING'}, "
                       f"apps {'start' if e_after else 'DO NOT START'}")
