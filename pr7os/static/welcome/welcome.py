@@ -8,7 +8,8 @@
     SSH         on / off through pr7os-ssh-helper (pkexec: your password once); shows how to reach this PC
     REMOTE      xrdp on / off through pr7os-remote-helper (pkexec): Windows' Remote Desktop Connection logs in with
                 your PR7-OS user name and password into a Plasma session of its own; KRdp (Plasma's, whose stream
-                Windows refused) is stopped for this account first; the firewall lets home networks in
+                Windows refused) is stopped for this account first; the firewall lets home networks in;
+                REMOTE ACCOUNT makes <you>-remote; COPY MY SETTINGS gives it your finish, font and Welcome choice
     DRIVERS     pr7os-drivers-helper: firmware for any PC, the NVIDIA driver for an NVIDIA card (and Secure Boot's key)
     PRINTERS    Plasma's printer settings
     STEAM       pr7os-steam (Discover on Steam's Flathub page, or Steam itself); BIG PICTURE AT SIGN-IN: Steam's TV
@@ -386,6 +387,9 @@ class Window(QWidget):
         self.account_key = QPushButton("REMOTE ACCOUNT")
         self.account_key.clicked.connect(self.remote_account)
         row.addWidget(self.account_key)
+        self.copy_key = QPushButton("COPY MY SETTINGS")
+        self.copy_key.clicked.connect(self.copy_settings)
+        row.addWidget(self.copy_key)
         lay.addWidget(box)
         self.remote = remote_state()
         self.show_remote()
@@ -501,6 +505,23 @@ class Window(QWidget):
             self.show_remote(f"In Windows, sign in as {name}: you can stay signed in here.")
         else:
             self.show_remote(self.last_line.partition(" ")[2] or "The account wasn't made.")
+
+    def copy_settings(self) -> None:
+        """Your finish, font and Welcome choice to <you>-remote, which starts with PR7-OS's defaults."""
+        self.copy_key.setEnabled(False)
+        self.remote_text.setText("Your password lets PR7-OS copy them.")
+        self._run(remote_helper(), "PR7OS_REMOTE_HELPER", "settings", self.remote_text, self._copy_done)
+
+    def _copy_done(self, code: int) -> None:
+        self._read()
+        self.copy_key.setEnabled(True)
+        if code in (126, 127):
+            self.show_remote("Nothing was copied (no password given).")
+        elif code == 0:
+            name = self.last_line.split()[-1] if self.last_line.startswith("DONE") else "the remote account"
+            self.show_remote(f"Copied to {name}: its next sign-in has your finish and font.")
+        else:
+            self.show_remote(self.last_line.partition(" ")[2] or "Nothing was copied.")
 
     def _run(self, cmd: list[str], test_var: str, word: str, text: QLabel, done, stdin: str = "") -> None:
         """A root helper through pkexec (straight in tests); its STEP / ERROR lines go to the card's text."""

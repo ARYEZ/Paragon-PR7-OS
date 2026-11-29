@@ -82,6 +82,11 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   0.13.12: `etc/polkit-1/rules.d/49-paragon-remote-nosleep.rules` (system): login1 suspend / hibernate / hybrid-sleep
   -> NO for users ending in -remote (their idle PowerDevil asked for the owner's password: suspend-multiple-sessions);
   tests run the rule in node with a stand-in polkit.
+  0.13.13: remote helper word `settings` (Welcome's COPY MY SETTINGS): reads only WORDS (family-finish, font) and
+  welcome.json's show_at_sign_in from the owner's ~/.config/paragon (O_NOFOLLOW), writes them as <user>-remote
+  (`as_user`: fork + setuid; in place when not root, as in tests), Plasma's font keys with kwriteconfig6 (FONTS = welcome's),
+  and `apply-at-sign-in`: finish_sync's Sync then applies the family finish to Plasma once (else Plasma's wins at
+  sign-in). PR7OS_PASSWD / PR7OS_KWRITECONFIG in tests.
 - **Remote desktop signed out / awake** (0.11.1): TURN ON runs `welcome.network_for_everyone` in the session (nmcli:
   active Wi-Fi / Ethernet -> connection.permissions "", an agent-owned Wi-Fi psk read with -s and stored with
   psk-flags 0); `static/system/pr7os-remote-awake` (+ .service, enabled by setup_system) holds `systemd-inhibit
@@ -121,6 +126,9 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   Office.Paths/Paths/Template/InternalPaths (a folder in a template path = a group in the template picker) and
   Common/Misc/ShowTipOfTheDay = false. Impress: a master's background is its "<master>-background" presentation style.
   lo_check opens each template (AsTemplate) and checks Heading 1 / the budget's header and sums / the master.
+  0.13.13: new documents start from office_templates.DEFAULTS (document.ott / sheet.ots / presentation.otp in
+  LO_DEFAULTS) via paragon-<module>.xcd's ooSetupFactoryTemplateFile; every template file gets TEMPLATE_TIME (a document
+  made from a newer template is offered a styles update); lo_check opens private:factory/s{writer,calc,impress}.
   Check locally: this container has LibreOffice 24.2 (`soffice --convert-to pdf`; its schema lacks 25.2's Light/Dark).
 - **The lock screen** is Plasma's shell package (org.kde.plasma.desktop/contents/lockscreen), not the global theme,
   and its QML unlocks the session: `pr7os/static/lockscreen.py` (run by hook 0200) only restyles it with anchored edits

@@ -86,6 +86,31 @@ def templates(ctx, problems: list[str]) -> None:
         doc.close(True)
 
 
+def defaults(ctx, problems: list[str]) -> None:
+    """A brand-new document in each part (as File > New) starts from Paragon's blank template: its styles, no text."""
+    desktop = ctx.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
+    hidden = PropertyValue()
+    hidden.Name, hidden.Value = "Hidden", True
+    doc = desktop.loadComponentFromURL("private:factory/swriter", "_blank", 0, (hidden,))
+    h1 = doc.StyleFamilies.getByName("ParagraphStyles").getByName("Heading 1")
+    if int(h1.CharColor) & 0xFFFFFF != RED:
+        problems.append("a new PR7-WD document doesn't start from Paragon's styles")
+    if doc.Text.getString().strip():
+        problems.append("a new PR7-WD document isn't empty")
+    doc.close(True)
+    doc = desktop.loadComponentFromURL("private:factory/scalc", "_blank", 0, (hidden,))
+    if not doc.StyleFamilies.getByName("CellStyles").hasByName("Paragon Header"):
+        problems.append("a new PR7-SH sheet doesn't start from Paragon's styles")
+    if doc.Sheets.getByIndex(0).getCellRangeByName("A1").CharFontName != LO_DOC_FONT:
+        problems.append("a new PR7-SH sheet isn't in Inter")
+    doc.close(True)
+    doc = desktop.loadComponentFromURL("private:factory/simpress", "_blank", 0, (hidden,))
+    master = doc.DrawPages.getByIndex(0).MasterPage
+    if master.Name != "Paragon" or int(master.Background.FillColor) & 0xFFFFFF != NIGHT:
+        problems.append(f"a new PR7-SL presentation doesn't start on Paragon's master ({master.Name!r})")
+    doc.close(True)
+
+
 def main() -> int:
     profile = tempfile.mkdtemp(prefix="lo-profile-")
     office = subprocess.Popen(["soffice", "--headless", "--invisible", "--norestore", "--nologo",
@@ -132,6 +157,10 @@ def main() -> int:
     if read(ctx, "/org.openoffice.Office.Common/Misc", "ShowTipOfTheDay") is not False:
         problems.append("the Tip of the Day box still opens")
     try:
+        defaults(ctx, problems)
+    except Exception as e:
+        problems.append(f"new documents: {type(e).__name__}: {e}")
+    try:
         templates(ctx, problems)
     except Exception as e:                                              # a template LibreOffice chokes on
         problems.append(f"the templates: {type(e).__name__}: {e}")
@@ -146,7 +175,7 @@ def main() -> int:
         print("FAILED:", p)
     if not problems:
         print("LibreOffice sees PR7-OS's settings: Paragon Office's names, documents in Inter, family chart "
-              "colours, the start page, the background round the page, no Tip of the Day, the Paragon templates")
+              "colours, the start page, the background round the page, no Tip of the Day, the Paragon templates, new documents in the family look")
     return 1 if problems else 0
 
 

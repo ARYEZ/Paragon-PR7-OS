@@ -316,3 +316,67 @@ def test_remote_account_key(welcome, monkeypatch):
     monkeypatch.setattr(w, "_run", lambda cmd, var, word, text, done, stdin="": sent.append((word, stdin)))
     w.account_key.click()
     assert sent == [("account", "s3cret pw\n")]
+
+
+def test_the_remote_helper_copies_settings(tmp_path):
+    """settings: the owner's known words go to <owner>-remote, written as that account; links and other words don't."""
+    import json
+    owner, remote = tmp_path / "owner", tmp_path / "remote"
+    cfg = owner / ".config/paragon"
+    cfg.mkdir(parents=True)
+    remote.mkdir()
+    (cfg / "family-finish").write_text("AURORA\n")
+    (cfg / "font").write_text("inter")
+    (cfg / "welcome.json").write_text(json.dumps({"show_at_sign_in": False, "other": "x" * 50}))
+    uid, gid = os.getuid(), os.getgid()
+    table = tmp_path / "passwd"
+    table.write_text(f"aryez:x:{uid}:{gid}::{owner}:/bin/bash\naryez-remote:x:{uid}:{gid}::{remote}:/bin/bash\n")
+    log = tmp_path / "kwrite.log"
+    kwrite = tmp_path / "kwriteconfig6"
+    kwrite.write_text(f'#!/bin/sh\necho "$@" >> "{log}"\n')
+    kwrite.chmod(0o755)
+    env = dict(os.environ, PR7OS_APT="apt-get", PKEXEC_UID=str(uid), PR7OS_PASSWD=str(table),
+               PR7OS_KWRITECONFIG=str(kwrite))
+    helper = str(WELCOME / "pr7os-remote-helper")
+    done = subprocess.run([sys.executable, helper, "settings"], env=env, capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.stdout.splitlines()[-1] == "DONE settings aryez-remote"
+    out = remote / ".config/paragon"
+    assert (out / "family-finish").read_text() == "aurora" and (out / "font").read_text() == "inter"
+    assert json.loads((out / "welcome.json").read_text()) == {"show_at_sign_in": False}   # only that one value
+    assert (out / "apply-at-sign-in").exists()                 # finish_sync gives Plasma the finish at sign-in
+    calls = log.read_text()
+    assert f"--file {remote}/.config/kdeglobals --group General --key font Inter,10" in calls
+    assert "--group WM --key activeFont Inter,10,-1,5,600" in calls
+    # a link (to anything: /etc/shadow ...) and an unknown word are never copied
+    (cfg / "font").unlink()
+    (cfg / "font").symlink_to("/etc/passwd")
+    (cfg / "family-finish").write_text("root:x:0:0")
+    (cfg / "welcome.json").unlink()
+    nothing = subprocess.run([sys.executable, helper, "settings"], env=env, capture_output=True, text=True)
+    assert nothing.returncode == 1 and "nothing to copy" in nothing.stdout
+    # no remote account yet
+    table.write_text(f"aryez:x:{uid}:{gid}::{owner}:/bin/bash\n")
+    (cfg / "font").unlink()
+    (cfg / "font").write_text("bebas")
+    missing = subprocess.run([sys.executable, helper, "settings"], env=env, capture_output=True, text=True)
+    assert missing.returncode == 1 and "REMOTE ACCOUNT" in missing.stdout
+
+
+def test_the_helper_and_welcome_write_the_same_fonts(welcome):
+    mod, w, tmp = welcome
+    import ast
+    tree = ast.parse((WELCOME / "pr7os-remote-helper").read_text())
+    fonts = next(ast.literal_eval(n.value) for n in tree.body
+                 if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "FONTS")
+    assert fonts == mod.FONTS
+
+
+def test_copy_my_settings_key(welcome, monkeypatch):
+    mod, w, tmp = welcome
+    sent = []
+    monkeypatch.setattr(w, "_run", lambda cmd, var, word, text, done, stdin="": sent.append(word) or done(0))
+    w.last_line = "DONE settings aryez-remote"
+    monkeypatch.setattr(w, "_read", lambda: None)
+    w.copy_key.click()
+    assert sent == ["settings"] and "Copied to aryez-remote" in w.remote_text.text()

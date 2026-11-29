@@ -533,6 +533,9 @@ LO_MODULES = {"com.sun.star.text.TextDocument": "writer", "com.sun.star.text.Glo
 # read purple): AURORA (light) a pink pearl, OBSIDIAN (dark) a deep wine. LibreOffice picks by the finish itself.
 LO_BACKGROUND = ("#F1DDE2", "#24121A")
 LO_TEMPLATES = "/usr/share/paragon/libreoffice/templates"   # Paragon Office's templates ("Paragon" group)
+LO_DEFAULTS = "/usr/share/paragon/libreoffice/default"      # what File > New starts from (not in the picker)
+LO_DEFAULT_FOR = {"com.sun.star.text.TextDocument": "document.ott", "com.sun.star.sheet.SpreadsheetDocument": "sheet.ots",
+                  "com.sun.star.presentation.PresentationDocument": "presentation.otp"}
 LO_SPLASH = (640, 300)          # the splash's size at 1x; setup_look's progress bar is placed for it
 
 
@@ -581,8 +584,14 @@ def libreoffice_names(module: str) -> str:
     """The names of one LibreOffice part (window titles), in a layer of its own that loads after the module's: the
     module's file replaces its factories whole, and a layer whose dependency is missing is skipped, so one per module
     (a removed Impress doesn't take the other settings with it)."""
+    def template(k: str) -> str:            # the module's new documents start from Paragon's blank template
+        if k not in LO_DEFAULT_FOR:
+            return ""
+        return (f'<prop oor:name="ooSetupFactoryTemplateFile" oor:op="fuse"><value>file://{LO_DEFAULTS}/'
+                f'{LO_DEFAULT_FOR[k]}</value></prop>')
     nodes = "".join(f'<node oor:name="{k}" oor:op="fuse"><prop oor:name="ooSetupFactoryUIName" oor:op="fuse">'
-                    f'<value>{LO_FACTORIES[k]}</value></prop></node>' for k, m in LO_MODULES.items() if m == module)
+                    f'<value>{LO_FACTORIES[k]}</value></prop>{template(k)}</node>'
+                    for k, m in LO_MODULES.items() if m == module)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             f'<!-- Paragon PR7-OS: Paragon Office names for LibreOffice {module} (paragon-pr7os-look) -->\n'
             '<oor:data xmlns:xs="http://www.w3.org/2001/XMLSchema" '
@@ -740,8 +749,9 @@ def build(root: Path) -> list[Path]:
         out.append(write(root, f"{share}/paragon/libreoffice/icons/{name}.png", libreoffice_icon(letters)))
     out.append(write(root, f"{share}/paragon/lo_icons.py", (STATIC / "lo_icons.py").read_text(encoding="utf-8")))
     # Paragon Office's templates: a folder in a template path is a group in File > New > Templates
-    for name, make in office_templates.TEMPLATES.items():
-        out.append(write(root, f"{LO_TEMPLATES.lstrip('/')}/Paragon/{name}", make()))
+    # (office_templates.write gives them a fixed time: see TEMPLATE_TIME)
+    out += office_templates.write(root / LO_TEMPLATES.lstrip("/") / "Paragon")
+    out += office_templates.write(root / LO_DEFAULTS.lstrip("/"), office_templates.DEFAULTS)
     # boot splash (Plymouth)
     ply = f"{share}/plymouth/themes/paragon"
     for f in ("paragon.plymouth", "paragon.script"):

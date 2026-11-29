@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.13.13
+
+- **New documents start in the family look.** File > New in PR7-WD, PR7-SH and PR7-SL now starts from Paragon's own
+  blank templates: Inter, red headings, the budget's cell styles in PR7-SH, the dark slide master in PR7-SL. (Before,
+  only the templates in File > New > Templates had them.) All the templates keep one fixed file date, so documents
+  made from them aren't asked to "update styles" after every PR7-OS update.
+- **COPY MY SETTINGS** on Welcome's REMOTE DESKTOP card: your finish (OBSIDIAN / AURORA), font (Bebas Neue / Inter)
+  and whether Welcome opens at sign-in go to your remote account (`<you>-remote`), which starts with PR7-OS's
+  defaults. Its next sign-in uses them. Only those known choices are read from your files, and they're written as
+  the remote account itself.
+
 ## 0.13.12
 
 - **No more password prompt after the remote desktop's lock screen.** When the remote session (`<you>-remote`) sat

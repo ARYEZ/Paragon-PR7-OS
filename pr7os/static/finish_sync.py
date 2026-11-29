@@ -79,8 +79,16 @@ class Sync:
     def __init__(self):
         self.last_family = family()
         self.last_plasma = plasma()
+        marker = os.path.join(config_home(), "paragon", "apply-at-sign-in")
+        if os.path.exists(marker):                       # settings copied in (Welcome's COPY MY SETTINGS): they win
+            try:
+                os.remove(marker)
+            except OSError:
+                pass
+            if self.last_family and self.last_family != self.last_plasma and apply_plasma(self.last_family):
+                self.last_plasma = plasma() or self.last_family
         # at sign-in Plasma's own choice wins: you may have changed it in System Settings while nothing was watching
-        if self.last_plasma and self.last_plasma != self.last_family:
+        elif self.last_plasma and self.last_plasma != self.last_family:
             set_family(self.last_plasma)
             self.last_family = self.last_plasma
 

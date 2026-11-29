@@ -9,6 +9,10 @@
     pr7os-remote-helper account <you>-remote, an account of its own for remote desktop (you stay signed in at the PC:
                                 one account can't run two desktops); its password is read from standard input (never
                                 an argument, which any program could read); no administrator rights. Again = new password
+    pr7os-remote-helper settings  your Paragon choices copied to <you>-remote: the finish (OBSIDIAN / AURORA), the font
+                                (Bebas Neue / Inter, Plasma's and the apps') and whether Welcome opens at sign-in. Only
+                                those known words are taken from your files, and everything is written as <you>-remote
+                                (a link in its home can't send a write anywhere else)
 
 Why xrdp and not Plasma's KRdp: KRdp's H.264 stream was refused by both of Microsoft's clients (Remote Desktop
 Connection: protocol error 0xd06; Windows App: "Invalid packet format"), at 4K and at 1080p. The firewall already
@@ -46,9 +50,9 @@ def port_holder() -> str:
 
 def remote_name() -> str:
     """The account for remote desktop: the asking user's name (pkexec says who) + "-remote"."""
-    uid = int(os.environ.get("PKEXEC_UID", "-1"))
     try:
-        user = pwd.getpwuid(uid).pw_name
+        uid = int(os.environ.get("PKEXEC_UID", "-1"))
+        user = lookup(uid=uid).pw_name
     except (KeyError, ValueError):
         return ""
     return f"{user}-remote"[:32] if re.fullmatch(r"[a-z_][a-z0-9_-]*", user) else ""
@@ -83,6 +87,126 @@ def account() -> int:
     return 0
 
 
+# what "settings" copies: file under ~/.config/paragon -> the words it may hold (anything else is left alone)
+WORDS = {"family-finish": ("obsidian", "aurora"), "font": ("bebas", "inter")}
+FONTS = {   # Plasma's font settings for each choice: welcome.FONTS (tests keep them the same)
+    "bebas": {"font": "Bebas Neue,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1",
+              "small": "Bebas Neue,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1",
+              "title": "Bebas Neue,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"},
+    "inter": {"font": "Inter,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1",
+              "small": "Inter,8,-1,5,400,0,0,0,0,0,0,0,0,0,0,1",
+              "title": "Inter,10,-1,5,600,0,0,0,0,0,0,0,0,0,0,1"},
+}
+KWRITECONFIG = os.environ.get("PR7OS_KWRITECONFIG", "kwriteconfig6")
+
+
+def read_word(path: str, allowed: tuple[str, ...]) -> str | None:
+    """One of the allowed words from a plain file (never through a link), else None."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        return None
+    with os.fdopen(fd, encoding="utf-8", errors="replace") as fh:
+        word = fh.read(64).strip().lower()
+    return word if word in allowed else None
+
+
+def read_show(path: str) -> bool | None:
+    """Welcome's "show at sign-in" (welcome.json), only that one true / false."""
+    import json
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, encoding="utf-8") as fh:
+            v = json.loads(fh.read(4096)).get("show_at_sign_in")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return v if isinstance(v, bool) else None
+
+
+def lookup(name: str | None = None, uid: int | None = None):
+    """An account (pwd's fields), from PR7OS_PASSWD in tests (pkexec clears the environment: never on a real PC)."""
+    table = os.environ.get("PR7OS_PASSWD")
+    if not table:
+        return pwd.getpwnam(name) if name is not None else pwd.getpwuid(uid)
+    for line in open(table, encoding="utf-8"):
+        f = line.rstrip("\n").split(":")
+        if len(f) == 7 and (f[0] == name or (uid is not None and f[2] == str(uid))):
+            return pwd.struct_passwd((f[0], f[1], int(f[2]), int(f[3]), f[4], f[5], f[6]))
+    raise KeyError(name if name is not None else uid)
+
+
+def as_user(pw, work) -> int:
+    """`work()` in a child process that is the user (no root left), so every path it touches is resolved as them.
+    (Not root, as in tests: there is nothing to drop.)"""
+    pid = os.fork()
+    if pid == 0:
+        try:
+            if os.geteuid() != 0:
+                work()
+                os._exit(0)
+            os.setgroups([])
+            os.setgid(pw.pw_gid)
+            os.setuid(pw.pw_uid)
+            os.environ.update(HOME=pw.pw_dir, USER=pw.pw_name, LOGNAME=pw.pw_name)
+            os.umask(0o077)
+            work()
+            os._exit(0)
+        except BaseException:               # noqa: BLE001 - the child only reports
+            os._exit(1)
+    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+
+
+def settings() -> int:
+    name = remote_name()
+    if not name:
+        say("ERROR who asked isn't known (start it with pkexec from your account)")
+        return 1
+    try:
+        owner = lookup(uid=int(os.environ["PKEXEC_UID"]))
+        remote = lookup(name=name)
+    except (KeyError, ValueError):
+        say("ERROR make the remote account first (REMOTE ACCOUNT)")
+        return 1
+    say("STEP Reading your choices")
+    src = os.path.join(owner.pw_dir, ".config", "paragon")
+    words = {f: read_word(os.path.join(src, f), allowed) for f, allowed in WORDS.items()}
+    show = read_show(os.path.join(src, "welcome.json"))
+    words = {f: w for f, w in words.items() if w}
+    if not words and show is None:
+        say("ERROR you haven't chosen a finish or a font yet: nothing to copy")
+        return 1
+
+    def write() -> None:
+        import json
+        dest = os.path.join(remote.pw_dir, ".config", "paragon")
+        os.makedirs(dest, exist_ok=True)
+        for f, w in words.items():
+            with open(os.path.join(dest, f + ".part"), "w", encoding="utf-8") as fh:
+                fh.write(w)
+            os.replace(os.path.join(dest, f + ".part"), os.path.join(dest, f))
+        if show is not None:
+            with open(os.path.join(dest, "welcome.json"), "w", encoding="utf-8") as fh:
+                json.dump({"show_at_sign_in": show}, fh)
+        if "family-finish" in words:        # finish_sync gives Plasma this finish at the next sign-in, then removes it
+            open(os.path.join(dest, "apply-at-sign-in"), "w").close()
+        font = words.get("font")
+        if font:                            # Plasma's own keys, as Welcome's FONT writes them
+            f = FONTS[font]
+            kdeglobals = os.path.join(remote.pw_dir, ".config", "kdeglobals")
+            for group, key, value in (("General", "font", f["font"]), ("General", "menuFont", f["font"]),
+                                      ("General", "toolBarFont", f["font"]),
+                                      ("General", "smallestReadableFont", f["small"]), ("WM", "activeFont", f["title"])):
+                if subprocess.run([KWRITECONFIG, "--file", kdeglobals, "--group", group, "--key", key, value]).returncode:
+                    raise OSError("kwriteconfig6")
+
+    say(f"STEP Copying them to {name}")
+    if as_user(remote, write):
+        say(f"ERROR your choices couldn't be written to {name}")
+        return 1
+    say(f"DONE settings {name}")
+    return 0
+
+
 def state() -> str:
     done = subprocess.run([SYSTEMCTL, "is-active", "xrdp"], capture_output=True, text=True)
     return "on" if done.stdout.strip() == "active" else "off"
@@ -93,14 +217,16 @@ def main(argv: list[str]) -> int:
     if word == "state":
         say(state())
         return 0
-    if word not in ("on", "off", "account"):
-        say("ERROR say on, off, state or account")
+    if word not in ("on", "off", "account", "settings"):
+        say("ERROR say on, off, state, account or settings")
         return 2
     if os.geteuid() != 0 and not os.environ.get("PR7OS_APT"):
         say("ERROR this needs administrator rights (start it with pkexec)")
         return 1
     if word == "account":
         return account()
+    if word == "settings":
+        return settings()
     env = dict(os.environ, DEBIAN_FRONTEND="noninteractive")
     if word == "on":
         missing = [p for p in PACKAGES if not installed(p)]

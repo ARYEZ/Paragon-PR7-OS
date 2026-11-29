@@ -188,8 +188,8 @@ def report() -> bytes:
 
 
 # ----------------------------------------------------------------------------------------------- PR7-SH (Calc)
-def budget() -> bytes:
-    styles = _doc("document-styles", FONTS + (
+def _calc_styles() -> str:
+    return _doc("document-styles", FONTS + (
         '<office:styles>'
         '<number:number-style style:name="money"><number:number number:decimal-places="2" '
         'number:min-decimal-places="2" number:min-integer-digits="1" number:grouping="true"/></number:number-style>'
@@ -227,6 +227,10 @@ def budget() -> bytes:
         'style:family="table-cell" style:parent-style-name="Paragon_20_Total" style:data-style-name="money-neg">'
         '<style:paragraph-properties fo:text-align="end"/></style:style>'
         '</office:styles>'))
+
+
+def budget() -> bytes:
+    styles = _calc_styles()
     rows = ["Home", "Bills", "Food", "Transport", "Health", "Going out", "Savings", "Other"]
     first, last = 5, 4 + len(rows)
 
@@ -277,10 +281,13 @@ def budget() -> bytes:
 
 
 # ----------------------------------------------------------------------------------------------- PR7-SL (Impress)
-def slides() -> bytes:
-    """A 16:9 master "Paragon": the splash's onyx, the title in pearl, the family gradient as a thin bar at the foot
-    (a fill, never text), and two slides to start from: a title slide and a content slide."""
-    w, h = 28.0, 15.75
+SLIDE_W, SLIDE_H = 28.0, 15.75          # 16:9
+
+
+def _slide_styles() -> str:
+    """The 16:9 master "Paragon": the splash's onyx, the title in pearl, the family gradient as a thin bar at the foot
+    (a fill, never text)."""
+    w, h = SLIDE_W, SLIDE_H
     # Impress's presentation styles are named after the master ("Paragon-title" ...); the master's background is
     # "Paragon-background"'s fill (not the master page's own style)
     pres = lambda name, text, extra="", fill='draw:fill="none"': (            # noqa: E731
@@ -295,7 +302,7 @@ def slides() -> bytes:
                     + pres("notes", f'fo:font-size="14pt" fo:color="{INK}"')
                     + pres("background", "", "", f'draw:fill="solid" draw:fill-color="{NIGHT}"')
                     + pres("backgroundobjects", ""))
-    styles = _doc("document-styles", FONTS + (
+    return _doc("document-styles", FONTS + (
         '<office:styles>'
         f'<draw:gradient draw:name="Paragon" draw:display-name="Paragon" draw:style="linear" draw:start-color="{RED}" '
         f'draw:end-color="{ORANGE}" draw:start-intensity="100%" draw:end-intensity="100%" draw:angle="90deg" '
@@ -323,17 +330,33 @@ def slides() -> bytes:
         f'<draw:rect draw:style-name="gr1" draw:layer="backgroundobjects" svg:width="{w}cm" svg:height="0.22cm" '
         f'svg:x="0cm" svg:y="{h - 0.22}cm"/>'
         '</style:master-page></office:master-styles>'))
-    slide_auto = ('<style:style style:name="dp2" style:family="drawing-page"><style:drawing-page-properties '
-                  'presentation:display-footer="false" presentation:display-page-number="false" '
-                  'presentation:display-date-time="false"/></style:style>')
-    title_slide = (f'<draw:page draw:name="Title" draw:style-name="dp2" draw:master-page-name="Paragon" '
-                   'presentation:presentation-page-layout-name="AL1T0">'
-                   f'<draw:frame presentation:style-name="Paragon-title" svg:width="{w - 3.6}cm" svg:height="3.2cm" '
-                   f'svg:x="1.8cm" svg:y="{h / 2 - 3.4}cm" presentation:class="title">'
-                   '<draw:text-box><text:p>Title</text:p></draw:text-box></draw:frame>'
-                   f'<draw:frame presentation:style-name="Paragon-subtitle" svg:width="{w - 3.6}cm" svg:height="1.6cm" '
-                   f'svg:x="1.8cm" svg:y="{h / 2 + 0.1}cm" presentation:class="subtitle">'
-                   '<draw:text-box><text:p>What it is about</text:p></draw:text-box></draw:frame></draw:page>')
+
+
+SLIDE_AUTO = ('<style:style style:name="dp2" style:family="drawing-page"><style:drawing-page-properties '
+              'presentation:display-footer="false" presentation:display-page-number="false" '
+              'presentation:display-date-time="false"/></style:style>')
+
+
+def _title_slide(title: str, subtitle: str) -> str:
+    w, h = SLIDE_W, SLIDE_H
+    return (f'<draw:page draw:name="Title" draw:style-name="dp2" draw:master-page-name="Paragon" '
+            'presentation:presentation-page-layout-name="AL1T0">'
+            f'<draw:frame presentation:style-name="Paragon-title" svg:width="{w - 3.6}cm" svg:height="3.2cm" '
+            f'svg:x="1.8cm" svg:y="{h / 2 - 3.4}cm" presentation:class="title"'
+            + (' presentation:placeholder="true"><draw:text-box/>' if not title else
+               f'><draw:text-box><text:p>{title}</text:p></draw:text-box>') + '</draw:frame>'
+            f'<draw:frame presentation:style-name="Paragon-subtitle" svg:width="{w - 3.6}cm" svg:height="1.6cm" '
+            f'svg:x="1.8cm" svg:y="{h / 2 + 0.1}cm" presentation:class="subtitle"'
+            + (' presentation:placeholder="true"><draw:text-box/>' if not subtitle else
+               f'><draw:text-box><text:p>{subtitle}</text:p></draw:text-box>') + '</draw:frame></draw:page>')
+
+
+def slides() -> bytes:
+    """The master and two slides to start from: a title slide and a content slide."""
+    w, h = SLIDE_W, SLIDE_H
+    styles = _slide_styles()
+    slide_auto = SLIDE_AUTO
+    title_slide = _title_slide("Title", "What it is about")
     content_slide = (f'<draw:page draw:name="Content" draw:style-name="dp2" draw:master-page-name="Paragon" '
                      'presentation:presentation-page-layout-name="AL2T1">'
                      f'<draw:frame presentation:style-name="Paragon-title" svg:width="{w - 3.6}cm" svg:height="2.4cm" '
@@ -349,19 +372,46 @@ def slides() -> bytes:
     return package("otp", "Paragon Slides", content, styles)
 
 
+# ----------------------------------------------------------------------------------------------- the defaults
+# What File > New starts from in PR7-WD / PR7-SH / PR7-SL (paragon-<module>.xcd's ooSetupFactoryTemplateFile): the
+# family's styles with nothing written in them.
+def document() -> bytes:
+    return package("ott", "Paragon Document", _writer([("Text_20_body", "")]), _writer_styles())
+
+
+def sheet() -> bytes:
+    content = _doc("document-content", f"{FONTS}<office:automatic-styles/><office:body><office:spreadsheet>"
+                   '<table:table table:name="Sheet1"><table:table-column/><table:table-row><table:table-cell/>'
+                   "</table:table-row></table:table></office:spreadsheet></office:body>")
+    return package("ots", "Paragon Sheet", content, _calc_styles())
+
+
+def presentation() -> bytes:
+    content = _doc("document-content", f"{FONTS}<office:automatic-styles>{SLIDE_AUTO}</office:automatic-styles>"
+                   f"<office:body><office:presentation>{_title_slide('', '')}</office:presentation></office:body>")
+    return package("otp", "Paragon Presentation", content, _slide_styles())
+
+
 TEMPLATES = {"Paragon Letter.ott": letter, "Paragon Report.ott": report, "Paragon Budget.ots": budget,
              "Paragon Slides.otp": slides}
+DEFAULTS = {"document.ott": document, "sheet.ots": sheet, "presentation.otp": presentation}
+# Every template file carries this time, whatever the build's: a document made from a template remembers the
+# template's time, and LibreOffice offers to update its styles whenever the file is newer, which a fresh time in every
+# PR7-OS update would do. Change it only to offer that on purpose.
+TEMPLATE_TIME = 1_793_000_000           # 2026-10-26
 
 
-def write(folder: Path) -> list[Path]:
+def write(folder: Path, which: dict | None = None) -> list[Path]:
+    import os
     folder.mkdir(parents=True, exist_ok=True)
     out = []
-    for name, make in TEMPLATES.items():
+    for name, make in (TEMPLATES if which is None else which).items():
         (folder / name).write_bytes(make())
+        os.utime(folder / name, (TEMPLATE_TIME, TEMPLATE_TIME))
         out.append(folder / name)
     return out
 
 
 if __name__ == "__main__":
-    for p in write(Path(sys.argv[1])):
+    for p in write(Path(sys.argv[1])) + write(Path(sys.argv[1]), DEFAULTS):
         print(p)

@@ -64,3 +64,17 @@ def test_a_new_account_without_choices(desk):
     mod, cfg, log = desk
     sync = mod.Sync()                                           # no kdeglobals yet, no family file
     assert mod.family() is None and sync.step() == ""
+
+
+def test_copied_settings_win_at_the_next_sign_in(desk):
+    """Welcome's COPY MY SETTINGS leaves apply-at-sign-in: then the copied finish beats Plasma's old one, once."""
+    mod, cfg, log = desk
+    plasma_is(cfg, "org.paragon.pr7os.obsidian")               # the remote account's last session was OBSIDIAN
+    (cfg / "paragon").mkdir()
+    (cfg / "paragon/family-finish").write_text("aurora")       # copied from the owner
+    (cfg / "paragon/apply-at-sign-in").write_text("")
+    mod.Sync()
+    assert log.read_text().split() == ["org.paragon.pr7os.aurora"] and mod.plasma() == "aurora"
+    assert mod.family() == "aurora" and not (cfg / "paragon/apply-at-sign-in").exists()
+    mod.Sync()                                                 # the sign-in after: Plasma's own choice wins again
+    assert log.read_text().split() == ["org.paragon.pr7os.aurora"]

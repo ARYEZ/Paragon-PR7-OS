@@ -128,6 +128,10 @@ for e in writer calc impress startcenter; do        # no new mistakes in our ent
     [ "$ours" -le "$theirs" ] || { desktop-file-validate /usr/share/applications/libreoffice-$e.desktop; fail "$e's menu entry isn't valid"; }
 done
 python3 /work/tools/lo_check.py || fail "LibreOffice doesn't see PR7-OS's settings"
+# the templates keep one file time through packaging (newer ones would make LibreOffice offer style updates)
+for f in /usr/share/paragon/libreoffice/default/document.ott "/usr/share/paragon/libreoffice/templates/Paragon/Paragon Letter.ott"; do
+    [ "$(stat -c %Y "$f")" = 1793000000 ] || fail "$f lost its fixed time ($(stat -c %Y "$f"))"
+done
 # Steam's NVIDIA libraries: the service is on at every start (it does nothing here: no NVIDIA driver running)
 [ -L /etc/systemd/system/multi-user.target.wants/pr7os-remote-awake.service ] || fail "pr7os-remote-awake isn't enabled"
 grep -q 'subject.user' /etc/polkit-1/rules.d/49-paragon-remote-nosleep.rules \
