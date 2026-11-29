@@ -199,7 +199,11 @@ import sw_core as c
 app = c.App(id="org.mozilla.firefox", name="Firefox")
 found = c.reviews(app, limit=3)
 assert found and all(1 <= r.stars <= 5 and r.summary for r in found), found
-print("ODRS: Firefox", c.rating_for(app, c.ratings()), "first review:", found[0].summary[:40])
+table = c.ratings()
+avg, n = c.rating_for(app, table)
+print("ODRS: Firefox", round(avg, 2), n, "under", [k for k in c.rating_names(app) if k in {x.casefold() for x in table}],
+      "first review:", found[0].summary[:40])
+assert n > 0, "no stars found for Firefox under any of its names"
 PY
 echo "PR7-SW: $(python3 -c "import json; d = json.load(open('/tmp/sw.json')); print(d['debian'], 'Debian apps,', d['flathub'], 'from Flathub,', d['family'], 'family apps')")"
 PR7OS_SIMULATE=1 /usr/libexec/paragon/pr7os-software-helper install keepassxc > /tmp/swh.log 2>&1 \

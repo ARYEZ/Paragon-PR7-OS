@@ -717,12 +717,31 @@ def stars(rating: dict | None) -> tuple[float, int]:
     return (sum((i + 1) * c for i, c in enumerate(counts)) / n if n else 0.0), n
 
 
+def rating_names(app: App) -> list[str]:
+    """The names ODRS may keep an app's ratings under: its id, with / without .desktop, the id's last part
+    (org.mozilla.firefox -> firefox.desktop: older apps' first ids), and its Debian package's."""
+    base = app.id[:-8] if app.id.endswith(".desktop") else app.id
+    names = [base, base + ".desktop", base.split(".")[-1] + ".desktop"]
+    names += [s.ref + ".desktop" for s in app.sources if s.kind == "debian"]
+    return list(dict.fromkeys(n.casefold() for n in names))
+
+
+_lower_cache: dict[int, dict] = {}
+
+
 def rating_for(app: App, table: dict) -> tuple[float, int]:
-    """The app's stars, by its id with or without .desktop (ODRS keeps both forms)."""
-    for k in (app.id, app.id + ".desktop" if not app.id.endswith(".desktop") else app.id[:-8]):
-        if k in table:
-            return stars(table[k])
-    return 0.0, 0
+    """The app's stars: the first of its names the table has (case doesn't matter; the most reviewed if several)."""
+    if not table:
+        return 0.0, 0
+    lower = _lower_cache.get(id(table))
+    if lower is None or len(lower) != len(table):
+        lower = {k.casefold(): v for k, v in table.items()}
+        _lower_cache.clear()
+        _lower_cache[id(table)] = lower
+    found = [lower[n] for n in rating_names(app) if n in lower]
+    if not found:
+        return 0.0, 0
+    return stars(max(found, key=lambda r: int(r.get("total", 0) or 0)))
 
 
 @dataclass

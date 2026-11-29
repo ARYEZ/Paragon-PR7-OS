@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.10
+
+- PR7-SW finds the stars of apps the review server keeps under an older name (Firefox's are under firefox.desktop, not
+  org.mozilla.firefox), so long-lived apps show their ratings too.
+
 ## 0.14.9
 
 - **Welcome is a first-run guide again.** Finish, font, keys, SSH, remote desktop, drivers, Steam, backups and

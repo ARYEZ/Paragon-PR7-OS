@@ -281,3 +281,13 @@ def test_stars_reviews_and_whats_new(sw, catalogue):
     path = os.path.join(catalogue.CACHE, "ratings.json")
     assert os.path.exists(path)                                                             # one download a day
     assert catalogue.ratings(lambda *a, **k: (_ for _ in ()).throw(OSError())) == w.ratings  # offline: the cached
+
+
+def test_stars_found_under_older_names(catalogue):
+    """ODRS keeps some apps' stars under their first id (firefox.desktop for org.mozilla.firefox), in any case."""
+    app = catalogue.App(id="org.mozilla.firefox", name="Firefox", sources=[catalogue.Source("debian", "firefox-esr")])
+    table = {"Firefox.desktop": {"total": 4, "star5": 4}, "unrelated.desktop": {"total": 9, "star1": 9}}
+    assert catalogue.rating_for(app, table) == (5.0, 4)
+    assert catalogue.rating_for(app, {"firefox-esr.desktop": {"total": 2, "star4": 2}}) == (4.0, 2)
+    assert catalogue.rating_for(app, {"org.mozilla.firefox.desktop": {"total": 1, "star3": 1},
+                                      "firefox.desktop": {"total": 50, "star4": 50}}) == (4.0, 50)  # the most reviewed
