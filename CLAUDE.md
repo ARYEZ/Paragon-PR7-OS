@@ -67,7 +67,8 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   cryptsetup-initramfs; the look Depends on plymouth-label and ships `etc/initramfs-tools/hooks/paragon-plymouth-fonts`
   (Bebas Neue + fonts.conf into the initramfs: Plymouth's Image.Text draws nothing without them). Boot test: hook 0300's
   init-premount `paragon-asktest` (only with paragon.asktest) asks with plymouth ask-for-password, marks ttyS0; the
-  test screenshots it, types, checks the orange dots and /run/pr7os-asktest.
+  test screenshots it, types, checks the orange marks (counted at full size: on a shrunk copy they vanished and
+  0.10.0-0.14.0 reported "not shown" while the prompt was themed; required again from 0.14.1) and /run/pr7os-asktest.
 - **Remote desktop is xrdp** (0.10.1; KRdp's H.264 stream was refused by Remote Desktop Connection and Windows App,
   at any size): system Depends xrdp, xorgxrdp, kwin-x11 (xrdp sessions are Plasma on X11 via Xsession's
   x-session-manager); `static/welcome/pr7os-remote-helper` on / off / state (pkexec, polkit org.paragon.pr7os.remote);

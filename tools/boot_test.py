@@ -143,9 +143,11 @@ def brightness(img: Image.Image) -> float:
 
 
 def orange(img: Image.Image) -> int:
-    """Pixels in the splash's orange (the password dots), counted on a quarter-size copy."""
-    small = img.resize((img.width // 2, img.height // 2))
-    return sum(1 for r, g, b in small.getdata() if r > 200 and 70 < g < 170 and b < 90)
+    """Pixels in the splash's orange (the password marks), at full size: the marks are a few pixels thick, and on a
+    shrunk copy they all but vanished (0.14.0: 28 -> 208 at full size, 0 -> 4 at a quarter)."""
+    rgb = img.convert("RGB")
+    pixels = rgb.get_flattened_data() if hasattr(rgb, "get_flattened_data") else rgb.getdata()
+    return sum(1 for r, g, b in pixels if r > 200 and 70 < g < 170 and b < 90)
 
 
 def difference(a: Image.Image, b: Image.Image) -> float:
@@ -296,10 +298,10 @@ def main(iso: str, out_dir: str) -> int:
             typed = m.shot()
             frames.append((m.elapsed(), "UNLOCK", typed))
             typed.save(out / "unlock_typed.png")
-            dots_shown = orange(typed) > orange(empty) + 40      # five dots in the family orange
+            dots_shown = orange(typed) > orange(empty) + 100     # five marks in the family orange
             m.key("ret")
-        result.append(f"unlock question: {'asked' if asked else 'NOT ASKED'}; themed dots (reported, not required): "
-                      f"{'shown' if dots_shown else 'NOT SHOWN'}")
+        result.append(f"unlock question: {'asked' if asked else 'NOT ASKED'}; in the family look: "
+                      f"{'yes (the marks in orange)' if dots_shown else 'NO (TEXT MODE?)'}")
         while m.elapsed() < 240:
             img = m.shot()
             frames.append((m.elapsed(), "LOGIN", img))
@@ -611,8 +613,8 @@ def main(iso: str, out_dir: str) -> int:
     timeline(frames, out / "timeline.png")
     (out / "result.txt").write_text("\n".join(result) + "\n")
     print("\n".join(result))
-    # the question's look (dots_shown) is reported, not required: asked and answered are (the owner's choice, 0.10.0)
-    return 0 if (asked and passed_on and welcome_ok and sleep_ok and desktop_ok and login_ok and lock_shown and unlocked and packaged and firewall_on
+    # the question's look is required again (0.14.1: it was always themed; the check had counted on a shrunk copy)
+    return 0 if (asked and dots_shown and passed_on and welcome_ok and sleep_ok and desktop_ok and login_ok and lock_shown and unlocked and packaged and firewall_on
                   and flathub_listed and avahi_on and print_ok and apps_ok and launcher_ok and is_running) else 1
 
 
