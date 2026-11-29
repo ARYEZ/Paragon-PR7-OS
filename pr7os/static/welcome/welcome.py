@@ -63,6 +63,7 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
 KEYS = [("PRINT", "Screenshot of a region (PR7-Q); Shift / Alt / Ctrl+Print: last region, window, full screen"),
         ("ALT+SPACE", "The launcher (PR7-LN): programs, files, sums, web searches"),
         ("CTRL+ALT+SPACE", "Search every file (PR7-IS)"),
+        ("META+V", "Clipboard history (PR7-CB; also Ctrl+`)"),
         ("META+L", "Lock the screen")]
 
 

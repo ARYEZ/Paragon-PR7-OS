@@ -208,15 +208,61 @@ def family_favourites() -> list[tuple[str, str]]:
     return swapped
 
 
+# Plasma's clipboard icon into the tray's hidden list (it stays loaded: Klipper feeds PR7-CB), through plasmashell's
+# own scripting; prints "hidden" when a tray took it
+CLIPBOARD_SCRIPT = """
+var done = false;
+panels().forEach(function (p) {
+    p.widgets("org.kde.plasma.systemtray").forEach(function (t) {
+        var tray = desktopById(t.readConfig("SystrayContainmentId"));
+        if (!tray) { return; }
+        tray.currentConfigGroup = ["General"];
+        var list = function (v) { return !v ? [] : (typeof v === "string" ? v.split(",") : v); };
+        var hidden = list(tray.readConfig("hiddenItems")).filter(function (x) { return x; });
+        if (hidden.indexOf("org.kde.plasma.clipboard") < 0) { hidden.push("org.kde.plasma.clipboard"); }
+        var shown = list(tray.readConfig("shownItems")).filter(function (x) { return x && x !== "org.kde.plasma.clipboard"; });
+        tray.writeConfig("hiddenItems", hidden);
+        tray.writeConfig("shownItems", shown);
+        tray.reloadConfig();
+        done = true;
+    });
+});
+print(done ? "hidden" : "no tray");
+"""
+KWRITECONFIG = os.environ.get("PR7OS_KWRITECONFIG", "kwriteconfig6")
+
+
+def clipboard_family() -> str:
+    """Once per account (0.14.11): Plasma's clipboard out of sight, PR7-CB in front. Its tray icon hidden (Klipper
+    itself keeps running: PR7-CB reads its history), and its Meta+V popup switched off so Meta+V opens PR7-CB (taken
+    from the next sign-in: Plasma's shortcut keeper reads its file when it starts)."""
+    marker = os.path.join(config_home(), "paragon", "clipboard-family")
+    if os.path.exists(marker):
+        return ""
+    ok, said = _qdbus("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell.evaluateScript", CLIPBOARD_SCRIPT)
+    if not ok or "hidden" not in said:
+        return ""                                   # Plasma's panel not up yet: the next sign-in tries again
+    try:
+        subprocess.run([KWRITECONFIG, "--file", "kglobalshortcutsrc", "--group", "plasmashell", "--key",
+                        "show-on-mouse-pos", "none,Meta+V,Show Clipboard Items at Mouse Position"],
+                       capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    os.makedirs(os.path.dirname(marker), exist_ok=True)
+    open(marker, "w").close()
+    return "hidden"
+
+
 class Sync:
     def __init__(self):
         self.last_family = family()
         self.last_plasma = plasma()
         paragon_icons(self.last_family or self.last_plasma)
-        try:
-            family_favourites()
-        except Exception:  # noqa: BLE001 - the launcher's favourites never stop the finish keeping together
-            pass
+        for once in (family_favourites, clipboard_family):
+            try:
+                once()
+            except Exception:  # noqa: BLE001 - these never stop the finish keeping together
+                pass
         marker = os.path.join(config_home(), "paragon", "apply-at-sign-in")
         if os.path.exists(marker):                       # settings copied in (Welcome's COPY MY SETTINGS): they win
             try:

@@ -141,3 +141,30 @@ def test_favourites_wait_for_plasma(desk, tmp_path, monkeypatch):
     mod, cfg, _ = desk
     monkeypatch.setattr(mod, "QDBUS", str(tmp_path / "missing"))
     assert mod.family_favourites() == [] and not (cfg / "paragon/favourites-family").exists()   # next sign-in again
+
+
+def test_plasmas_clipboard_steps_aside_once(desk, tmp_path, monkeypatch):
+    """Plasma's clipboard icon goes into the tray's hidden list (Klipper keeps running: PR7-CB reads it) through
+    plasmashell's scripting, and its Meta+V popup is switched off so the key opens PR7-CB; once per account."""
+    mod, cfg, _ = desk
+    calls = tmp_path / "calls"
+    qdbus = tmp_path / "qdbus6"
+    qdbus.write_text(f'#!/bin/sh\nprintf "%s\\n--\\n" "$*" >> "{calls}"\n'
+                     f'case "$3" in *evaluateScript) echo hidden ;; esac\n')
+    qdbus.chmod(0o755)
+    kw = tmp_path / "kwriteconfig6"
+    kw.write_text(f'#!/bin/sh\necho "kwriteconfig6 $*" >> "{calls}"\n')
+    kw.chmod(0o755)
+    monkeypatch.setattr(mod, "QDBUS", str(qdbus))
+    monkeypatch.setattr(mod, "KWRITECONFIG", str(kw))
+    assert mod.clipboard_family() == "hidden"
+    said = calls.read_text()
+    assert "org.kde.plasmashell /PlasmaShell org.kde.PlasmaShell.evaluateScript" in said
+    assert 'desktopById(t.readConfig("SystrayContainmentId"))' in said and '"org.kde.plasma.clipboard"' in said
+    assert ("kwriteconfig6 --file kglobalshortcutsrc --group plasmashell --key show-on-mouse-pos "
+            "none,Meta+V,Show Clipboard Items at Mouse Position") in said
+    calls.write_text("")
+    assert mod.clipboard_family() == "" and calls.read_text() == ""            # done once
+    (cfg / "paragon/clipboard-family").unlink()
+    qdbus.write_text('#!/bin/sh\necho "no tray"\n')                             # Plasma's panel not up yet
+    assert mod.clipboard_family() == "" and not (cfg / "paragon/clipboard-family").exists()

@@ -138,3 +138,15 @@ def test_web_pages_and_links_open_in_firefox(staged):
     for m in ("text/html", "x-scheme-handler/http", "x-scheme-handler/https", "application/xhtml+xml"):
         assert f"\n{m}=firefox-esr.desktop\n" in defaults, m
     assert "text/html=pr7-w.desktop" not in defaults and "\ntext/html=pr7-w.desktop;\n" in added
+
+
+def test_meta_v_opens_pr7_cb_and_plasmas_clipboard_hides():
+    """Windows' Win+V (and Ditto's Ctrl+`) open PR7-CB; Plasma's Meta+V popup is off for new accounts, and its tray
+    icon starts in the tray's hidden list (Klipper stays: it feeds PR7-CB)."""
+    from pr7os import apps, assets
+    cb = next(a for a in apps.APPS if a.letter == "CB")
+    assert "X-KDE-Shortcuts=Ctrl+`,Meta+V" in apps.desktop_entry(cb)
+    assert "[plasmashell]\nshow-on-mouse-pos=none,Meta+V," in apps.SHORTCUT_DEFAULTS
+    layout = assets.layout_js()
+    assert 'tray.writeConfig("hiddenItems", ["org.kde.plasma.clipboard"])' in layout
+    assert 'desktopById(systray.readConfig("SystrayContainmentId"))' in layout

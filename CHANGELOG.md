@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.11
+
+- **Plasma's clipboard steps aside for PR7-CB.** Its tray icon moves into the tray's hidden list (under the arrow),
+  and Meta+V (Windows' Win+V) opens PR7-CB instead of Plasma's clipboard menu (Ctrl+` still works). Plasma's clipboard
+  keeps running out of sight: PR7-CB reads its history from it (on Wayland only Plasma may watch the clipboard).
+  Your account switches once at sign-in; Meta+V moves from the sign-in after that.
+
 ## 0.14.10
 
 - PR7-SW finds the stars of apps the review server keeps under an older name (Firefox's are under firefox.desktop, not

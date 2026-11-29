@@ -389,7 +389,13 @@ tasks.currentConfigGroup = ["General"];
 tasks.writeConfig("launchers", [{launchers}]);   // a list: one string would be one (unknown) launcher
 
 panel.addWidget("org.kde.plasma.marginsseparator");
-panel.addWidget("org.kde.plasma.systemtray");
+var systray = panel.addWidget("org.kde.plasma.systemtray");
+// Plasma's clipboard (Klipper) stays loaded: it feeds PR7-CB its history; its icon goes into the tray's hidden list
+var tray = desktopById(systray.readConfig("SystrayContainmentId"));
+if (tray) {{
+    tray.currentConfigGroup = ["General"];
+    tray.writeConfig("hiddenItems", ["org.kde.plasma.clipboard"]);
+}}
 var clock = panel.addWidget("org.kde.plasma.digitalclock");
 clock.currentConfigGroup = ["Appearance"];
 clock.writeConfig("showDate", true);

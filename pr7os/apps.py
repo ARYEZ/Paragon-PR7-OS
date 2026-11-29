@@ -97,14 +97,15 @@ APPS = [
     App("LN", "Launcher", "Launcher", "Utility;",
         actions=(("show", "Open the launcher", "", "Alt+Space"),), autostart="--tray"),
     App("CB", "Clipboard", "Clipboard History", "Utility;",
-        actions=(("show", "Show clips", "", "Ctrl+`"),), autostart="--tray"),
+        actions=(("show", "Show clips", "", "Ctrl+`,Meta+V"),), autostart="--tray"),   # Ditto's key; Windows' Win+V
     App("AR", "Startup", "Startup Manager", "System;Settings;"),
     App("UN", "Uninstaller", "Uninstaller", "System;Settings;PackageManager;"),
 ]
 
 # Plasma's own defaults that PR7-OS changes for its apps (/etc/xdg/kglobalshortcutsrc: what a new account starts with):
 # KRunner keeps Alt+F2 and the Search key, and Alt+Space goes to PR7-LN (Flow Launcher's key); Spectacle gives the
-# Print keys to PR7-Q (setup_look.py also diverts Spectacle's kglobalaccel entry, for accounts made before).
+# Print keys to PR7-Q (setup_look.py also diverts Spectacle's kglobalaccel entry, for accounts made before); Plasma's
+# clipboard (Klipper, inside plasmashell) gives Meta+V to PR7-CB (finish_sync does it once for accounts made before).
 SHORTCUT_DEFAULTS = """[services][org.kde.krunner.desktop]
 _launch=Alt+F2\tSearch
 
@@ -119,6 +120,9 @@ OpenWithoutScreenshot=none
 RecordRegion=none
 RecordScreen=none
 RecordWindow=none
+
+[plasmashell]
+show-on-mouse-pos=none,Meta+V,Show Clipboard Items at Mouse Position
 """
 
 LEFT_OUT = {"U": "family installer: Windows setups (PR7-OS Update does its job here)"}

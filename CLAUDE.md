@@ -155,6 +155,11 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   {total, star0..5}}, POST fetch needs app_id / locale / distro / version / limit, no user_hash = anonymous, review
   rating 0-100), `ratings` cached a day in <cache>/ratings.json, `stars`, `reviews`; `Window(http=)` (tests stand in;
   never the network); App.notes = Flathub's newest release description (CACHE_VERSION 3). CI reads ODRS for real.
+- **0.14.11**: Plasma's clipboard (Klipper, inside plasmashell) must keep running (PR7-CB's Linux source): its tray icon
+  -> the systray containment's General/hiddenItems (layout.js via desktopById(SystrayContainmentId); existing accounts
+  once by finish_sync `clipboard_family` = plasmashell evaluateScript, marker clipboard-family); Meta+V: [plasmashell]
+  show-on-mouse-pos=none (SHORTCUT_DEFAULTS; kwriteconfig6 once, effective from the next sign-in), PR7-CB's action
+  X-KDE-Shortcuts=Ctrl+`,Meta+V.
 - **Remote desktop signed out / awake** (0.11.1): TURN ON runs `welcome.network_for_everyone` in the session (nmcli:
   active Wi-Fi / Ethernet -> connection.permissions "", an agent-owned Wi-Fi psk read with -s and stored with
   psk-flags 0); `static/system/pr7os-remote-awake` (+ .service, enabled by setup_system) holds `systemd-inhibit
