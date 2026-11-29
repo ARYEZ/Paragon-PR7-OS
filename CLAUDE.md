@@ -87,6 +87,13 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   (`as_user`: fork + setuid; in place when not root, as in tests), Plasma's font keys with kwriteconfig6 (FONTS = welcome's),
   and `apply-at-sign-in`: finish_sync's Sync then applies the family finish to Plasma once (else Plasma's wins at
   sign-in). PR7OS_PASSWD / PR7OS_KWRITECONFIG in tests.
+- **Welcome 0.14.1**: DISPLAY = `kscreen-doctor -j` (`screens`: connected + enabled, priority order; hdr / wcg keys
+  only when capable) and `screen_commands` (output.NAME.mode.ID / scale / hdr / wcg); SOUND = `pactl -f json list
+  sinks` + set-default-sink (system Depends pulseaudio-utils); reads through `self.query`, changes through
+  `self.configure` (tests: stand-ins). BACKUPS = `backups_view` on PR7-BK's jobs.json (PR7BK_DATA in tests; warn when
+  the newest failed or > STALE_DAYS). The cards sit in a QScrollArea. What's new: pr7os_update `notes` / `news` /
+  `seen` (~/.config/paragon/seen-version; first run only remembers), `pr7os-update --whats-new` (autostart) starts
+  `whats_new.py` only with news; the look ships usr/share/paragon/CHANGELOG.md.
 - **Remote desktop signed out / awake** (0.11.1): TURN ON runs `welcome.network_for_everyone` in the session (nmcli:
   active Wi-Fi / Ethernet -> connection.permissions "", an agent-owned Wi-Fi psk read with -s and stored with
   psk-flags 0); `static/system/pr7os-remote-awake` (+ .service, enabled by setup_system) holds `systemd-inhibit

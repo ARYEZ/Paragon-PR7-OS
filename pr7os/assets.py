@@ -748,6 +748,8 @@ def build(root: Path) -> list[Path]:
     for name, (letters, _) in LO_NAMES.items():
         out.append(write(root, f"{share}/paragon/libreoffice/icons/{name}.png", libreoffice_icon(letters)))
     out.append(write(root, f"{share}/paragon/lo_icons.py", (STATIC / "lo_icons.py").read_text(encoding="utf-8")))
+    # the changelog, for What's new after an update (the look package carries every release's version)
+    out.append(write(root, f"{share}/paragon/CHANGELOG.md", (HERE.parent / "CHANGELOG.md").read_text(encoding="utf-8")))
     # Paragon Office's templates: a folder in a template path is a group in File > New > Templates
     # (office_templates.write gives them a fixed time: see TEMPLATE_TIME)
     out += office_templates.write(root / LO_TEMPLATES.lstrip("/") / "Paragon")

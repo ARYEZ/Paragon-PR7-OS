@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PR7-OS What's New
+Comment=The notes of what PR7-OS Update installed since you last looked
+Exec=pr7os-update --whats-new
+Icon=pr7os
+NoDisplay=true
+X-KDE-autostart-phase=2

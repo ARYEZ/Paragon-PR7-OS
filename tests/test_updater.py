@@ -330,3 +330,59 @@ def test_over_ssh_the_update_runs_in_the_terminal(monkeypatch):
     with pytest.raises(SystemExit):
         cmd.window()
     assert calls == [["window"]]                                     # on the desktop: the window as before
+
+
+CHANGES = """# Changelog
+
+## 0.14.2
+
+- Third.
+
+## 0.14.1
+
+- **Second** with `code`.
+
+## 0.14.0
+
+- First.
+"""
+
+
+def test_whats_new_shows_only_what_came_since(tmp_path, monkeypatch):
+    u = load()
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    assert [v for v, _ in u.notes(CHANGES)] == ["0.14.2", "0.14.1", "0.14.0"]
+    assert u.notes(CHANGES)[1][1] == "- **Second** with `code`."
+    assert u.news(CHANGES, "") == []                                 # never looked: no whole history at once
+    assert [v for v, _ in u.news(CHANGES, "0.14.0")] == ["0.14.2", "0.14.1"]
+    assert u.news(CHANGES, "0.14.2") == [] and u.news(CHANGES, "0.14.10") == []    # numbers, not text
+    assert u.seen() == ""
+    u.set_seen("0.14.1")
+    assert u.seen() == "0.14.1" and (tmp_path / "config/paragon/seen-version").read_text() == "0.14.1"
+
+
+def test_whats_new_at_sign_in(tmp_path, monkeypatch):
+    """pr7os-update --whats-new: the first time it only remembers the version; with nothing new no window starts."""
+    changelog = tmp_path / "CHANGELOG.md"
+    changelog.write_text(CHANGES)
+    env = dict(os.environ, XDG_CONFIG_HOME=str(tmp_path / "config"), PR7OS_CHANGELOG=str(changelog))
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("DISPLAY", None)
+    run = lambda: subprocess.run([sys.executable, str(UPD / "pr7os-update"), "--whats-new"], env=env,  # noqa
+                                 capture_output=True, text=True, timeout=30)
+    assert run().returncode == 0
+    assert (tmp_path / "config/paragon/seen-version").read_text() == "0.14.2"   # first time: remembered, not shown
+    assert run().returncode == 0                                       # nothing newer: nothing shown
+
+
+def test_whats_new_window(tmp_path, monkeypatch, qapp):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    spec = importlib.util.spec_from_file_location("whats_new", UPD / "whats_new.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    u = mod.u
+    w = mod.Window(u.news(CHANGES, "0.14.0"), "0.14.2")
+    text = w.notes.toPlainText()
+    assert "0.14.2" in text and "Third." in text and "Second with code." in text and "First." not in text
+    w.close()
+    assert u.seen() == "0.14.2"                                        # closing it marks them seen

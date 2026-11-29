@@ -39,6 +39,8 @@ UPDATER_FILES = {   # the updater's files: path in the image -> source in pr7os/
     "usr/libexec/paragon/pr7os-update-helper": "pr7os-update-helper",
     "usr/share/paragon/update/pr7os_update.py": "pr7os_update.py",
     "usr/share/paragon/update/window.py": "window.py",
+    "usr/share/paragon/update/whats_new.py": "whats_new.py",
+    "etc/xdg/autostart/pr7os-whats-new.desktop": "pr7os-whats-new.desktop",
     "usr/share/polkit-1/actions/org.paragon.pr7os.update.policy": "org.paragon.pr7os.update.policy",
     "usr/lib/systemd/user/pr7os-update-check.service": "pr7os-update-check.service",
     "usr/lib/systemd/user/pr7os-update-check.timer": "pr7os-update-check.timer",
@@ -176,7 +178,7 @@ CONTROL = {
                              "Qt (PySide6, PyQt6) and the other Python packages the Paragon apps use."),
     "paragon-pr7os-system": ("all", "python3, paragon-pr7os-python, pkexec, avahi-daemon, libnss-mdns, cups, print-manager, unattended-upgrades, "
                                     "curl, wget, git, unzip, htop, ufw, plasma-firewall, flatpak, "
-                                    "plasma-discover-backend-flatpak, mesa-vulkan-drivers, gamemode, xdg-utils, timeshift, pciutils, mokutil, xrdp, xorgxrdp, kwin-x11, xserver-xorg-input-libinput, libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-kf6, libreoffice-style-breeze",
+                                    "plasma-discover-backend-flatpak, mesa-vulkan-drivers, gamemode, xdg-utils, timeshift, pciutils, mokutil, xrdp, xorgxrdp, kwin-x11, xserver-xorg-input-libinput, libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-kf6, libreoffice-style-breeze, pulseaudio-utils",
                              "Paragon PR7-OS system",
                              "What PR7-OS adds to Debian's Plasma: names on the network (name.local), printing, Debian's\n"
                              " security fixes by themselves, command-line basics, the firewall, Flatpak with Flathub\n"

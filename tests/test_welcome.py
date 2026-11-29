@@ -15,6 +15,7 @@ WELCOME = Path(__file__).resolve().parents[1] / "pr7os/static/welcome"
 def welcome(tmp_path, monkeypatch, qapp):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.delenv("PARAGON_FAMILY_FILE", raising=False)
+    monkeypatch.setenv("PR7BK_DATA", str(tmp_path / "bk"))                # never the real backups' state
     state = tmp_path / "ssh-state"
     state.write_text("off")
     helper = tmp_path / "ssh-helper"
@@ -380,3 +381,112 @@ def test_copy_my_settings_key(welcome, monkeypatch):
     monkeypatch.setattr(w, "_read", lambda: None)
     w.copy_key.click()
     assert sent == ["settings"] and "Copied to aryez-remote" in w.remote_text.text()
+
+
+KSCREEN_JSON = {"outputs": [
+    {"id": 1, "name": "DP-1", "connected": False, "enabled": False, "modes": [], "scale": 1, "priority": 0},
+    {"id": 2, "name": "HDMI-A-2", "connected": True, "enabled": True, "priority": 1, "scale": 1, "currentModeId": "3",
+     "hdr": False, "wcg": False, "sdr-brightness": 200,
+     "modes": [{"id": "1", "name": "3840x2160@60", "size": {"width": 3840, "height": 2160}, "refreshRate": 60.0},
+               {"id": "2", "name": "3840x2160@30", "size": {"width": 3840, "height": 2160}, "refreshRate": 30.0},
+               {"id": "3", "name": "1920x1080@60", "size": {"width": 1920, "height": 1080}, "refreshRate": 59.94}]}]}
+SINKS = [{"name": "alsa_output.hdmi", "description": "TV (HDMI)"},
+         {"name": "alsa_output.analog", "description": "Speakers"}]
+
+
+def fake_query(kscreen=KSCREEN_JSON, default="alsa_output.analog"):
+    import json as _json
+
+    def run(args, **k):
+        if args[1:] == ["-j"]:
+            out = "kscreen.doctor: some log line\n" + _json.dumps(kscreen)       # kscreen-doctor may log first
+        elif args[1:4] == ["-f", "json", "list"]:
+            out = _json.dumps(SINKS)
+        elif args[1:] == ["get-default-sink"]:
+            out = default + "\n"
+        else:
+            out = ""
+        return subprocess.CompletedProcess(args, 0, out, "")
+    return run
+
+
+def test_screens_reads_plasmas_display_tool(welcome):
+    mod, w, tmp = welcome
+    found = mod.screens(fake_query())
+    assert [s["name"] for s in found] == ["HDMI-A-2"]                # the unplugged port is left out
+    tv = found[0]
+    assert mod.best_mode(tv)["id"] == "1"                            # 4K at 60 Hz, not 4K at 30
+    view = mod.screen_view(tv)
+    assert view.startswith("HDMI-A-2: 1920 × 1080 at 60 Hz, text at 100%, HDR off")
+    assert view.endswith("It can do 3840 × 2160 at 60 Hz.")
+    assert mod.screen_commands("HDMI-A-2", mode="1") == ["kscreen-doctor", "output.HDMI-A-2.mode.1"]
+    assert mod.screen_commands("HDMI-A-2", scale=150, hdr=True, wcg=True) == [
+        "kscreen-doctor", "output.HDMI-A-2.scale.1.5", "output.HDMI-A-2.hdr.enable", "output.HDMI-A-2.wcg.enable"]
+    no_hdr = {"outputs": [dict(KSCREEN_JSON["outputs"][1], hdr=None)]}
+    del no_hdr["outputs"][0]["hdr"], no_hdr["outputs"][0]["wcg"]
+    assert "HDR" not in mod.screen_view(mod.screens(fake_query(no_hdr))[0])   # only when screen and driver can
+    assert mod.screens(lambda *a, **k: (_ for _ in ()).throw(OSError())) == []   # no kscreen-doctor: nothing
+
+
+def test_display_and_sound_cards(welcome):
+    mod, w, tmp = welcome
+    w.query = fake_query()
+    w.show_display()
+    assert "It can do 3840 × 2160" in w.display_text.text()
+    assert w.best_key.isEnabled() and not w.hdr_box.isHidden() and not w.hdr_box.isChecked()
+    assert w.scale_box.currentData() == 100
+    assert [w.sound_box.itemText(i) for i in range(w.sound_box.count())] == ["TV (HDMI)", "Speakers"]
+    assert w.sound_box.currentText() == "Speakers"
+    w.best_key.click()
+    w.choose_scale(w.scale_box.findData(200))
+    w.hdr_box.setChecked(True)
+    w.choose_sound(0)
+    assert w.configured == [["kscreen-doctor", "output.HDMI-A-2.mode.1"],
+                            ["kscreen-doctor", "output.HDMI-A-2.scale.2"],
+                            ["kscreen-doctor", "output.HDMI-A-2.hdr.enable", "output.HDMI-A-2.wcg.enable"],
+                            ["pactl", "set-default-sink", "alsa_output.hdmi"]]
+    w.query = fake_query({"outputs": []})
+    w.show_display()
+    assert "No screen found" in w.display_text.text() and not w.best_key.isEnabled()
+
+
+def jobs_file(tmp, *runs):
+    import json as _json
+    (tmp / "bk").mkdir(exist_ok=True)
+    (tmp / "bk/jobs.json").write_text(_json.dumps({"version": 1, "jobs": [
+        {"name": name, "last": {"when": when, "ok": ok, "message": msg}} for name, when, ok, msg in runs]}))
+
+
+def test_backups_status(welcome):
+    import datetime
+    mod, w, tmp = welcome
+    now = datetime.datetime(2026, 11, 30, 9, 0)
+    text, warn, any_jobs = mod.backups_view(now)
+    assert not any_jobs and not warn and "03:00" in text                # nothing set up: what the key does
+    jobs_file(tmp, ("Home", "", True, ""))
+    assert mod.backups_view(now)[0].startswith("A backup is set up but hasn't run yet")
+    jobs_file(tmp, ("Home", "2026-11-30T03:00:05", True, ""), ("Photos", "2026-11-29T03:00:00", True, ""))
+    text, warn, _ = mod.backups_view(now)
+    assert text == 'Last backup today 03:00 ("Home"): it worked.' and not warn
+    jobs_file(tmp, ("Home", "2026-11-30T03:00:05", True, ""), ("Photos", "2026-11-29T03:00:00", False,
+                                                                "The drive PHOTOS isn't plugged in."))
+    text, warn, _ = mod.backups_view(now)
+    assert warn and text == ('The backup "Photos" failed yesterday 03:00: The drive PHOTOS isn\'t plugged in. '
+                             'Open PR7-BK to see why.')
+    jobs_file(tmp, ("Home", "2026-11-25T03:00:00", True, ""))
+    text, warn, _ = mod.backups_view(now)
+    assert warn and text.startswith('No backup for 5 days (the last: "Home", Wednesday 03:00)')
+    jobs_file(tmp, ("Home", "2026-11-30T03:00:05+01:00", True, ""))              # PR7-BK may write a zone
+    assert "today 03:00" in mod.backups_view(datetime.datetime(2026, 11, 30, 9, 0,
+                                                               tzinfo=datetime.timezone(datetime.timedelta(hours=1))))[0]
+
+
+def test_backups_card(welcome):
+    mod, w, tmp = welcome
+    assert w.backups_key.text() == "BACK UP TO A DRIVE"
+    w.backups_key.click()
+    jobs_file(tmp, ("Home", "2020-01-01T03:00:00", True, ""))
+    w.show_backups()
+    assert w.backups_key.text() == "OPEN PR7-BK" and w.backups_text.objectName() == "warn"
+    w.backups_key.click()
+    assert w.started == [["pr7-bk", "--new-home-backup"], ["pr7-bk"]]

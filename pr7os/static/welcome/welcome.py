@@ -32,8 +32,8 @@ import subprocess
 import sys
 
 from PySide6.QtCore import QProcess, Qt, QTimer
-from PySide6.QtWidgets import (QApplication, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
-                               QLineEdit, QPushButton, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog,
+                               QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 GRADIENT = "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #FF0743, stop:0.5 #FA3632, stop:1 #F2781E)"
 STYLE = f"""
@@ -42,6 +42,7 @@ QLabel#title {{ font-size: 15px; font-weight: 600; letter-spacing: 2px; color: #
 QLabel#heading {{ font-size: 25px; font-weight: 600; }}
 QLabel#label {{ font-size: 15px; font-weight: 600; letter-spacing: 2px; color: #B9B5B8; }}
 QLabel#dim {{ color: #8A8A92; }}
+QLabel#warn {{ color: #FF7A1A; }}
 QFrame#card {{ background: #141116; border: 1px solid #27222A; border-radius: 10px; }}
 QFrame#card QLabel, QFrame#card QCheckBox {{ background: transparent; }}
 QPushButton {{ background: #1C1C20; border: 1px solid #3A3238; border-radius: 8px; padding: 8px 16px;
@@ -49,6 +50,14 @@ QPushButton {{ background: #1C1C20; border: 1px solid #3A3238; border-radius: 8p
 QPushButton:hover {{ background: #303034; }}
 QPushButton:checked, QPushButton#primary {{ background: {GRADIENT}; border: none; color: #FFFFFF; }}
 QPushButton:disabled {{ color: #5E5A60; }}
+QComboBox {{ background: #1C1C20; border: 1px solid #3A3238; border-radius: 8px; padding: 7px 12px; }}
+QComboBox:disabled {{ color: #5E5A60; }}
+QComboBox QAbstractItemView {{ background: #141116; border: 1px solid #3A3238; selection-background-color: #DE0639;
+                               selection-color: #FFFFFF; }}
+QScrollArea {{ border: none; }}
+QScrollBar:vertical {{ background: #0C0A0D; width: 10px; margin: 0; }}
+QScrollBar::handle:vertical {{ background: #3A3238; border-radius: 5px; min-height: 40px; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
 """
 KEYS = [("PRINT", "Screenshot of a region (PR7-Q); Shift / Alt / Ctrl+Print: last region, window, full screen"),
         ("ALT+SPACE", "The launcher (PR7-LN): programs, files, sums, web searches"),
@@ -294,6 +303,142 @@ def drivers_view(s: dict) -> tuple[str, str]:
             "for the rest of the PC."), "INSTALL NVIDIA DRIVER"
 
 
+# ---------------------------------------------------------------- DISPLAY: Plasma's own display tool and sound outputs
+SCALES = (100, 125, 150, 175, 200, 250, 300)
+KSCREEN = os.environ.get("PR7OS_KSCREEN", "kscreen-doctor")
+PACTL = os.environ.get("PR7OS_PACTL", "pactl")
+
+
+def screens(run=subprocess.run) -> list[dict]:
+    """The connected, switched-on screens from `kscreen-doctor -j` (what System Settings > Display shows), the main
+    one first: name, modes, current mode id, scale, hdr / wcg (None when the screen or driver can't)."""
+    try:
+        out = run([KSCREEN, "-j"], capture_output=True, text=True, timeout=20).stdout
+        data = json.loads(out[out.index("{"):]) if "{" in out else {}
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+    found = []
+    for o in data.get("outputs", []):
+        if not (o.get("connected") and o.get("enabled")):
+            continue
+        modes = [{"id": str(m.get("id")), "w": int(m["size"]["width"]), "h": int(m["size"]["height"]),
+                  "hz": float(m.get("refreshRate", 0))} for m in o.get("modes", []) if m.get("size")]
+        found.append({"name": o.get("name", ""), "modes": modes, "mode": str(o.get("currentModeId", "")),
+                      "scale": float(o.get("scale", 1)), "priority": int(o.get("priority", 99) or 99),
+                      "hdr": o.get("hdr"), "wcg": o.get("wcg")})
+    return sorted(found, key=lambda o: o["priority"])
+
+
+def best_mode(screen: dict) -> dict | None:
+    """The screen's sharpest picture at its fastest refresh for it (4K at 60 Hz rather than 4K at 30)."""
+    if not screen["modes"]:
+        return None
+    return max(screen["modes"], key=lambda m: (m["w"] * m["h"], round(m["hz"])))
+
+
+def current_mode(screen: dict) -> dict | None:
+    return next((m for m in screen["modes"] if m["id"] == screen["mode"]), None)
+
+
+def screen_view(screen: dict) -> str:
+    m = current_mode(screen)
+    shown = f"{m['w']} × {m['h']} at {round(m['hz'])} Hz" if m else "an unknown mode"
+    text = f"{screen['name']}: {shown}, text at {round(screen['scale'] * 100)}%"
+    if screen["hdr"] is not None:
+        text += ", HDR " + ("on" if screen["hdr"] else "off")
+    best = best_mode(screen)
+    if best and m and (best["w"] * best["h"], round(best["hz"])) > (m["w"] * m["h"], round(m["hz"])):
+        return text + f". It can do {best['w']} × {best['h']} at {round(best['hz'])} Hz."
+    return text + "."
+
+
+def screen_commands(name: str, mode: str | None = None, scale: int | None = None, hdr: bool | None = None,
+                    wcg: bool | None = None) -> list[str]:
+    """One kscreen-doctor call for the changes (Plasma keeps them, as if set in System Settings)."""
+    args = [KSCREEN]
+    if mode is not None:
+        args.append(f"output.{name}.mode.{mode}")
+    if scale is not None:
+        args.append(f"output.{name}.scale.{scale / 100:g}")
+    if hdr is not None:
+        args.append(f"output.{name}.hdr.{'enable' if hdr else 'disable'}")
+    if wcg is not None:                     # HDR's wide colours go with it (Plasma's Display page sets both)
+        args.append(f"output.{name}.wcg.{'enable' if wcg else 'disable'}")
+    return args
+
+
+def sound_outputs(run=subprocess.run) -> tuple[list[tuple[str, str]], str]:
+    """[(name, description)] of the sound outputs and the current one, from PipeWire through pactl."""
+    try:
+        sinks = json.loads(run([PACTL, "-f", "json", "list", "sinks"], capture_output=True, text=True,
+                               timeout=10).stdout or "[]")
+        default = run([PACTL, "get-default-sink"], capture_output=True, text=True, timeout=10).stdout.strip()
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return [], ""
+    return [(s.get("name", ""), s.get("description") or s.get("name", "")) for s in sinks if s.get("name")], default
+
+
+# ---------------------------------------------------------------- BACKUPS: how PR7-BK's last runs went
+STALE_DAYS = 3          # a nightly backup older than this: something's wrong (the drive unplugged, the PC off at 03:00)
+
+
+def backups_file() -> str:
+    base = os.environ.get("PR7BK_DATA") or os.path.join(os.path.expanduser("~"), ".local", "share", "Paragon", "PR7-BK")
+    return os.path.join(base, "jobs.json")
+
+
+def when_words(iso: str, now: "datetime.datetime | None" = None) -> str:
+    """PR7-BK's own wording (jobs.when_text, Duplicati's): "today 03:00", "yesterday 03:00", "Sunday 03:00"."""
+    import datetime
+    t = datetime.datetime.fromisoformat(iso)
+    now = now or datetime.datetime.now(t.tzinfo)
+    days = (now.date() - t.date()).days
+    hm = t.strftime("%H:%M")
+    if days == 0:
+        return f"today {hm}"
+    if days == 1:
+        return f"yesterday {hm}"
+    if 1 < days < 7:
+        return f"{t.strftime('%A')} {hm}"
+    return f"{t.day} {t.strftime('%b')} {hm}" if t.year == now.year else t.strftime("%Y-%m-%d")
+
+
+def backups_view(now=None) -> tuple[str, bool, bool]:
+    """(what to say, whether it's a warning, whether there are backups at all) from PR7-BK's jobs.json."""
+    import datetime
+    try:
+        with open(backups_file(), encoding="utf-8") as fh:
+            jobs = json.load(fh).get("jobs", [])
+    except (OSError, ValueError, AttributeError):
+        jobs = []
+    if not jobs:
+        return "Your home folder every night at 03:00, to a drive you choose (PR7-BK).", False, False
+    runs = []
+    for j in jobs:
+        last = j.get("last") or {}
+        try:
+            when = datetime.datetime.fromisoformat(last.get("when", ""))
+        except (TypeError, ValueError):
+            when = None
+        runs.append((j.get("name") or "a backup", when, bool(last.get("ok", True)), str(last.get("message", ""))))
+    failed = [r for r in runs if r[1] and not r[2]]
+    if failed:
+        name, when, _, message = max(failed, key=lambda r: r[1])
+        why = f": {message.strip().rstrip('.')}" if message.strip() else ""
+        return (f"The backup \"{name}\" failed {when_words(when.isoformat(), now)}{why}. Open PR7-BK to see why.",
+                True, True)
+    done = [r for r in runs if r[1]]
+    if not done:
+        return "A backup is set up but hasn't run yet (it runs at its time, or now from PR7-BK).", False, True
+    name, when, _, _ = max(done, key=lambda r: r[1])
+    current = now or datetime.datetime.now(when.tzinfo)
+    age = (current - when).total_seconds() / 86400
+    if age > STALE_DAYS:
+        return (f"No backup for {int(age)} days (the last: \"{name}\", {when_words(when.isoformat(), now)}). "
+                "Is the drive plugged in, and the PC on at backup time?", True, True)
+    return f"Last backup {when_words(when.isoformat(), now)} (\"{name}\"): it worked.", False, True
+
+
 def card(label: str, text: str) -> tuple[QFrame, QHBoxLayout, QLabel]:
     box = QFrame()
     box.setObjectName("card")
@@ -321,11 +466,20 @@ class Window(QWidget):
         self.setStyleSheet(style())
         self.configure = lambda args: subprocess.run(args, capture_output=True)   # tests record instead
         self.nm = subprocess.run                                     # nmcli (network_for_everyone); tests stand in
+        self.query = subprocess.run                                  # kscreen-doctor -j / pactl reads; tests stand in
         self.ask_password = self._ask_password                       # tests answer instead
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)        # PR7-OS's updater window's lesson
-        self.resize(720, 640)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(28, 24, 28, 24)
+        self.resize(760, 720)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 20)
+        scroll = QScrollArea()                       # the cards scroll; CLOSE stays at the bottom
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        inner = QWidget()
+        scroll.setWidget(inner)
+        outer.addWidget(scroll, 1)
+        lay = QVBoxLayout(inner)
+        lay.setContentsMargins(28, 24, 28, 12)
         lay.setSpacing(12)
         title = QLabel("PARAGON PR7-OS  ·  WELCOME")
         title.setObjectName("title")
@@ -402,6 +556,26 @@ class Window(QWidget):
         self.mok = ""
         self.show_drivers()
 
+        box, row, self.display_text = card("DISPLAY", "")
+        self.best_key = QPushButton("SHARPEST PICTURE")
+        self.best_key.clicked.connect(self.best_picture)
+        row.addWidget(self.best_key)
+        self.scale_box = QComboBox()
+        for pct in SCALES:
+            self.scale_box.addItem(f"TEXT {pct}%", pct)
+        self.scale_box.activated.connect(self.choose_scale)
+        row.addWidget(self.scale_box)
+        self.hdr_box = QCheckBox("HDR")
+        self.hdr_box.toggled.connect(self.choose_hdr)
+        row.addWidget(self.hdr_box)
+        lay.addWidget(box)
+        box, row, self.sound_text = card("SOUND", "Where sound plays: the TV's speakers, headphones, other speakers.")
+        self.sound_box = QComboBox()
+        self.sound_box.activated.connect(self.choose_sound)
+        row.addWidget(self.sound_box)
+        lay.addWidget(box)
+        self.show_display()
+
         box, row, _ = card("STEAM", "Steam from Flathub, with its own libraries; controllers work with it.")
         self.bigpicture = QCheckBox("BIG PICTURE AT SIGN-IN")
         self.bigpicture.setChecked(bigpicture_on())
@@ -412,11 +586,16 @@ class Window(QWidget):
         row.addWidget(b)
         lay.addWidget(box)
 
+        box, row, self.backups_text = card("BACKUPS", "")
+        self.backups_key = QPushButton("BACK UP TO A DRIVE")
+        self.backups_key.clicked.connect(self.backups)
+        row.addWidget(self.backups_key)
+        lay.addWidget(box)
+        self.show_backups()
+
         for label, text, key, command in (
                 ("PRINTERS", "Network printers are found by themselves; add one here.", "ADD A PRINTER",
                  ["systemsettings", "kcm_printer_manager"]),
-                ("BACKUPS", "Your home folder every night at 03:00, to a drive you choose (PR7-BK).",
-                 "BACK UP TO A DRIVE", ["pr7-bk", "--new-home-backup"]),
                 ("UPDATES", "PR7-OS checks once a day; look now, or go back to the release before.", "CHECK FOR UPDATES",
                  ["pr7os-update"])):
             box, row, _ = card(label, text)
@@ -427,6 +606,7 @@ class Window(QWidget):
 
         lay.addStretch(1)
         bottom = QHBoxLayout()
+        bottom.setContentsMargins(28, 0, 28, 0)
         self.at_sign_in = QCheckBox("Show at sign-in")
         self.at_sign_in.setChecked(show_at_sign_in())
         self.at_sign_in.toggled.connect(set_show_at_sign_in)
@@ -436,7 +616,7 @@ class Window(QWidget):
         bottom.addWidget(self.at_sign_in)
         bottom.addStretch(1)
         bottom.addWidget(close)
-        lay.addLayout(bottom)
+        outer.addLayout(bottom)
 
     # ---------------------------------------------------------------- what the keys do
     def start(self, command: list[str]) -> None:
@@ -522,6 +702,70 @@ class Window(QWidget):
             self.show_remote(f"Copied to {name}: its next sign-in has your finish and font.")
         else:
             self.show_remote(self.last_line.partition(" ")[2] or "Nothing was copied.")
+
+    def show_backups(self) -> None:
+        text, warn, any_jobs = backups_view()
+        self.backups_text.setText(text)
+        self.backups_text.setObjectName("warn" if warn else "dim")
+        self.backups_text.style().unpolish(self.backups_text)               # the new name's colour applies now
+        self.backups_text.style().polish(self.backups_text)
+        self.backups_key.setText("OPEN PR7-BK" if any_jobs else "BACK UP TO A DRIVE")
+        self.has_backups = any_jobs
+
+    def backups(self) -> None:
+        self.start(["pr7-bk"] if self.has_backups else ["pr7-bk", "--new-home-backup"])
+
+    # DISPLAY / SOUND: the main screen (System Settings' first) and PipeWire's default output, changed as Plasma does
+    def show_display(self, note: str = "") -> None:
+        self.screen = next(iter(screens(self.query)), None)
+        if self.screen is None:
+            self.display_text.setText(note or "No screen found (Plasma's display tool didn't answer).")
+            for w in (self.best_key, self.scale_box, self.hdr_box):
+                w.setEnabled(False)
+        else:
+            self.display_text.setText(note or screen_view(self.screen))
+            best, now = best_mode(self.screen), current_mode(self.screen)
+            self.best_key.setEnabled(bool(best and now and best["id"] != now["id"]))
+            self.scale_box.setEnabled(True)
+            pct = round(self.screen["scale"] * 100)
+            i = self.scale_box.findData(pct)
+            if i < 0:
+                self.scale_box.addItem(f"TEXT {pct}%", pct)
+                i = self.scale_box.count() - 1
+            self.scale_box.setCurrentIndex(i)
+            self.hdr_box.blockSignals(True)
+            self.hdr_box.setVisible(self.screen["hdr"] is not None)      # only when the screen and driver can
+            self.hdr_box.setChecked(bool(self.screen["hdr"]))
+            self.hdr_box.blockSignals(False)
+        outputs, default = sound_outputs(self.query)
+        self.sound_box.clear()
+        for name, label in outputs:
+            self.sound_box.addItem(label, name)
+        self.sound_box.setCurrentIndex(max(0, self.sound_box.findData(default)))
+        self.sound_box.setEnabled(bool(outputs))
+
+    def _display(self, **change) -> None:
+        if self.screen is None:
+            return
+        done = self.configure(screen_commands(self.screen["name"], **change))
+        self.show_display("" if getattr(done, "returncode", 0) == 0 else "Plasma didn't take the change.")
+
+    def best_picture(self) -> None:
+        best = best_mode(self.screen) if self.screen else None
+        if best:
+            self._display(mode=best["id"])
+
+    def choose_scale(self, index: int) -> None:
+        self._display(scale=self.scale_box.itemData(index))
+
+    def choose_hdr(self, on: bool) -> None:
+        self._display(hdr=on, wcg=on if self.screen and self.screen["wcg"] is not None else None)
+
+    def choose_sound(self, index: int) -> None:
+        name = self.sound_box.itemData(index)
+        if name:
+            self.configure([PACTL, "set-default-sink", name])
+            self.show_display()
 
     def _run(self, cmd: list[str], test_var: str, word: str, text: QLabel, done, stdin: str = "") -> None:
         """A root helper through pkexec (straight in tests); its STEP / ERROR lines go to the card's text."""

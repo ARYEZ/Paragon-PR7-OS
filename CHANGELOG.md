@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.1
+
+- **DISPLAY in Welcome**: what your screen runs at (for example "HDMI-A-2: 1920 × 1080 at 60 Hz, text at 100%"),
+  and what it could do. SHARPEST PICTURE picks its highest resolution at its fastest refresh (4K at 60 Hz rather than
+  30), TEXT sets the scaling, and HDR appears when the screen and driver can do it. These are Plasma's own display
+  settings (`kscreen-doctor`), the same ones System Settings writes.
+- **SOUND in Welcome**: choose where sound plays (the TV, speakers, headphones).
+- **BACKUPS in Welcome** now says when the last backup ran and whether it worked, and warns in orange when one
+  failed or none has run for more than three days (a drive unplugged, the PC off at 03:00). Its key opens PR7-BK.
+- **What's new**: after PR7-OS Update installs a version, its notes show once at your next sign-in (or with the
+  update window's WHAT'S NEW key).
+- Welcome's cards now scroll, so it fits smaller screens.
+
 ## 0.14.0
 
 - **A new install image (ISO).** The newest one was 0.10.0; this one installs everything since: remote desktop

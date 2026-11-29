@@ -134,6 +134,7 @@ for f in /usr/share/paragon/libreoffice/default/document.ott "/usr/share/paragon
 done
 # Steam's NVIDIA libraries: the service is on at every start (it does nothing here: no NVIDIA driver running)
 [ -L /etc/systemd/system/multi-user.target.wants/pr7os-remote-awake.service ] || fail "pr7os-remote-awake isn't enabled"
+command -v pactl > /dev/null || fail "pactl (Welcome's SOUND card) isn't installed"
 grep -q 'subject.user' /etc/polkit-1/rules.d/49-paragon-remote-nosleep.rules \
     || fail "the rule that keeps remote accounts from sleeping the PC isn't installed"
 [ -L /etc/systemd/system/multi-user.target.wants/pr7os-remote-desktop-firewall.service ] \

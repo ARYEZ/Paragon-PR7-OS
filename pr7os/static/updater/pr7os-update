@@ -5,6 +5,7 @@
                             the terminal (your password, then each step)
     pr7os-update --back     over SSH: back to the release before (the window's GO BACK)
     pr7os-update --check    the daily check (the systemd timer): a notification when there's something newer
+    pr7os-update --whats-new  at sign-in (autostart): the notes of what was installed since you last looked, if any
 """
 import os
 import subprocess
@@ -16,6 +17,7 @@ import pr7os_update as u  # noqa: E402
 
 VENV_PYTHON = "/opt/paragon/venv/bin/python"          # PySide6 for the window
 WINDOW = "/usr/share/paragon/update/window.py"
+WHATS_NEW = "/usr/share/paragon/update/whats_new.py"
 
 
 HELPER = "/usr/libexec/paragon/pr7os-update-helper"
@@ -35,6 +37,24 @@ def window() -> int:
     if has_screen() and os.path.exists(VENV_PYTHON) and os.path.exists(WINDOW):
         os.execv(VENV_PYTHON, [VENV_PYTHON, WINDOW])
     return terminal()
+
+
+def whats_new() -> int:
+    """Only starts the window (and Qt) when there's something new; the first time, just remembers this version."""
+    try:
+        with open(u.CHANGELOG, encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError:
+        return 0
+    every = u.notes(text)
+    if not every:
+        return 0
+    if not u.seen():
+        u.set_seen(every[0][0])
+        return 0
+    if u.news(text, u.seen()) and has_screen() and os.path.exists(VENV_PYTHON):
+        os.execv(VENV_PYTHON, [VENV_PYTHON, WHATS_NEW])
+    return 0
 
 
 def check() -> int:
@@ -62,4 +82,5 @@ def check() -> int:
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    raise SystemExit(check() if "--check" in args else terminal(back=True) if "--back" in args else window())
+    raise SystemExit(check() if "--check" in args else whats_new() if "--whats-new" in args
+                     else terminal(back=True) if "--back" in args else window())

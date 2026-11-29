@@ -121,6 +121,48 @@ def current_version(have: dict[str, str]) -> str:
     return have.get("paragon-pr7os-look") or have.get("paragon-pr7os-updates") or ""
 
 
+# ---------------------------------------------------------------------------------------------- what's new
+CHANGELOG = os.environ.get("PR7OS_CHANGELOG", "/usr/share/paragon/CHANGELOG.md")      # the look package's copy
+
+
+def notes(text: str) -> list[tuple[str, str]]:
+    """The changelog as [(version, its markdown)], newest first (its "## x.y.z" sections)."""
+    out = []
+    for part in re.split(r"(?m)^## ", text)[1:]:
+        head, _, body = part.partition("\n")
+        version = head.strip()
+        if re.fullmatch(r"\d+\.\d+\.\d+", version):
+            out.append((version, body.strip()))
+    return out
+
+
+def news(text: str, seen: str) -> list[tuple[str, str]]:
+    """The sections newer than the version last seen (none when nothing was seen yet: no whole history at once)."""
+    if not seen:
+        return []
+    return [(v, body) for v, body in notes(text) if version_key(v) > version_key(seen)]
+
+
+def seen_file() -> str:
+    base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "paragon", "seen-version")
+
+
+def seen() -> str:
+    try:
+        with open(seen_file(), encoding="utf-8") as fh:
+            return fh.read().strip()
+    except OSError:
+        return ""
+
+
+def set_seen(version: str) -> None:
+    os.makedirs(os.path.dirname(seen_file()), exist_ok=True)
+    with open(seen_file() + ".part", "w", encoding="utf-8") as fh:
+        fh.write(version)
+    os.replace(seen_file() + ".part", seen_file())
+
+
 # ---------------------------------------------------------------------------------------------- Timeshift snapshots
 SNAPSHOT_PREFIX = "PR7-OS before "
 KEEP_SNAPSHOTS = 3

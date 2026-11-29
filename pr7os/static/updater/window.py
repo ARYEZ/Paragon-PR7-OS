@@ -105,6 +105,9 @@ class Window(QWidget):
         self.back.clicked.connect(self.go_back)
         self.later = QPushButton("LATER")
         self.later.clicked.connect(self.close)
+        self.whats_new_key = QPushButton("WHAT'S NEW")         # after an update: its notes (whats_new.py --all)
+        self.whats_new_key.clicked.connect(self.whats_new)
+        self.whats_new_key.hide()
         self.update_key = QPushButton("UPDATE")
         self.update_key.setObjectName("primary")
         self.update_key.setEnabled(False)
@@ -112,6 +115,7 @@ class Window(QWidget):
         keys.addWidget(self.more)
         keys.addWidget(self.back)
         keys.addStretch(1)
+        keys.addWidget(self.whats_new_key)
         keys.addWidget(self.later)
         keys.addWidget(self.update_key)
         for w in (title, self.heading, self.status, self.notes, self.progress, self.details):
@@ -231,6 +235,10 @@ class Window(QWidget):
         elif line:
             self.details.appendPlainText(line)
 
+    def whats_new(self) -> None:
+        QProcess.startDetached(sys.executable, [os.path.join(os.path.dirname(os.path.abspath(__file__)), "whats_new.py"),
+                                                "--all"])
+
     def _finished(self, code, _status=None):
         self._read()
         self.progress.hide()
@@ -258,6 +266,7 @@ class Window(QWidget):
             self.heading.setText(f"Back to Paragon PR7-OS {version}")
         else:
             self.heading.setText(f"Paragon PR7-OS {version} is installed")
+            self.whats_new_key.show()
         if self.result == "logout":
             self.status.setText("Log out and back in to see the new look everywhere.")
             self.update_key.setText("LOG OUT NOW")
