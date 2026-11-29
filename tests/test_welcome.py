@@ -264,10 +264,11 @@ def test_big_picture_at_sign_in(welcome):
 
 
 def test_pr7os_steam_if_installed(tmp_path):
-    """Big Picture at sign-in does nothing when Steam isn't installed (no Discover at every sign-in)."""
+    """Big Picture at sign-in does nothing when Steam isn't installed (no software centre at every sign-in); started
+    by hand, PR7-SW opens on Steam's page."""
     log = tmp_path / "log"
     for name, body in (("flatpak", f'echo "flatpak $*" >> "{log}"; [ "$1" = info ] && exit 1; exit 0'),
-                       ("xdg-open", f'echo "xdg-open $*" >> "{log}"')):
+                       ("pr7-sw", f'echo "pr7-sw $*" >> "{log}"')):
         f = tmp_path / name
         f.write_text("#!/bin/sh\n" + body + "\n")
         f.chmod(0o755)
@@ -275,9 +276,9 @@ def test_pr7os_steam_if_installed(tmp_path):
     script = str(Path(__file__).resolve().parents[1] / "pr7os/static/system/pr7os-steam")
     log.write_text("")
     assert subprocess.run(["sh", script, "--if-installed", "-bigpicture"], env=env).returncode == 0
-    assert "xdg-open" not in log.read_text()
+    assert "pr7-sw" not in log.read_text()
     subprocess.run(["sh", script], env=env)
-    assert "xdg-open appstream://com.valvesoftware.Steam" in log.read_text()
+    assert "pr7-sw com.valvesoftware.Steam" in log.read_text()
 
 
 def test_the_remote_account(tmp_path):

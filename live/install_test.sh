@@ -179,3 +179,22 @@ n=$(find /usr/share/icons/Paragon/apps/paragon-keys -name '*.png' | wc -l)
 [ "$n" -gt 0 ] || fail "no app icon was put on the family key"
 [ -L /etc/systemd/system/multi-user.target.wants/pr7os-app-icons.path ] || fail "Flatpak apps' keys aren't watched"
 echo "key icons: $n apps on the family key: $(ls /usr/share/icons/Paragon/apps/paragon-keys | sed 's/.png$//' | tr '\n' ' ')"
+# PR7-SS and PR7-SW: every page built offscreen; PR7-SW reads Debian's real catalogue (DEP-11, after apt's update
+# fetched it with appstream installed) and the helper installs (simulated) and refuses what would break PR7-OS
+apt-get update -qq > /dev/null 2>&1 || true
+pr7-ss --selftest /tmp/ss.json || { cat /tmp/ss.json; fail "pr7-ss --selftest failed"; }
+python3 -c "import json; d = json.load(open('/tmp/ss.json')); assert d['ok'] and len(d['pages']) == 10, d" \
+    || fail "PR7-SS doesn't have its ten pages"
+pr7-sw --selftest /tmp/sw.json || { cat /tmp/sw.json; fail "pr7-sw --selftest failed"; }
+python3 -c "import json; d = json.load(open('/tmp/sw.json')); assert d['ok'] and d['debian'] > 300, d" \
+    || { cat /tmp/sw.json; fail "PR7-SW didn't read Debian's catalogue"; }
+echo "PR7-SW: $(python3 -c "import json; d = json.load(open('/tmp/sw.json')); print(d['debian'], 'Debian apps,', d['flathub'], 'from Flathub,', d['family'], 'family apps')")"
+PR7OS_SIMULATE=1 /usr/libexec/paragon/pr7os-software-helper install keepassxc > /tmp/swh.log 2>&1 \
+    || { tail -20 /tmp/swh.log; fail "the software helper couldn't (simulate) an install"; }
+if PR7OS_SIMULATE=1 /usr/libexec/paragon/pr7os-software-helper remove python3 > /tmp/swh.log 2>&1; then
+    fail "the software helper would remove python3 (and PR7-OS with it)"
+fi
+grep -q "paragon-pr7os" /tmp/swh.log || fail "the software helper didn't say why it refused"
+[ ! -f /usr/share/applications/org.kde.discover.desktop ] \
+    || grep -qx 'NoDisplay=true' /usr/share/applications/org.kde.discover.desktop || fail "Discover is still in the menu"
+echo "PR7-SS / PR7-SW: selftests passed, the helper installs and refuses as it should"

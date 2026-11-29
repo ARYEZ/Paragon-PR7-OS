@@ -1,0 +1,101 @@
+#!/usr/bin/python3
+"""PR7-SW's root helper (started by pkexec): Debian's packages only, a few fixed words.
+
+    pr7os-software-helper install PACKAGE    apt-get install (with what it recommends, as Discover does)
+    pr7os-software-helper remove PACKAGE     apt-get remove, refused when it would take PR7-OS or the desktop with it
+                                             (an apt-get -s run says first what would go)
+    pr7os-software-helper upgrade            a Timeshift snapshot (PR7-OS Update's), then apt-get upgrade: what's
+                                             newer for what's installed, nothing removed
+    pr7os-software-helper refresh            apt-get update (the lists of what's newest)
+
+A package name must look like one of Debian's. Prints STEP / LOG / DONE / ERROR lines for the window.
+PR7OS_APT runs a stand-in apt-get, PR7OS_SIMULATE=1 adds -s (tests and CI); either skips the root check."""
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, "/usr/share/paragon/update")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "updater"))
+
+APT = os.environ.get("PR7OS_APT", "apt-get")
+SIMULATE = os.environ.get("PR7OS_SIMULATE") == "1"
+APT_OPTS = ["-o", "DPkg::Lock::Timeout=600", "-o", "Dpkg::Options::=--force-confold"]
+PACKAGE = re.compile(r"^[a-z0-9][a-z0-9+.-]+$")
+# what a removal may never take with it (PR7-UN's list): PR7-OS itself, the desktop, the system's core
+PROTECTED = re.compile(r"^(paragon-pr7os-.*|plasma-workspace|plasma-desktop|kde-plasma-desktop|sddm|kwin-.*|systemd|"
+                       r"systemd-sysv|libc6|dpkg|apt|bash|coreutils|login|sudo|pkexec|polkitd|network-manager|"
+                       r"linux-image-.*|grub-.*|shim-signed|init|base-files|python3|flatpak)$")
+
+
+def say(line: str) -> None:
+    print(line, flush=True)
+
+
+def apt(*args: str) -> int:
+    env = dict(os.environ, DEBIAN_FRONTEND="noninteractive", LANG="C")
+    cmd = [APT, *APT_OPTS, *args]
+    if SIMULATE and args and args[0] in ("install", "remove", "upgrade"):
+        cmd.insert(len(APT_OPTS) + 2, "-s")
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env)
+    for line in proc.stdout:
+        say("LOG " + line.rstrip())
+    return proc.wait()
+
+
+def would_remove(package: str) -> list[str]:
+    """What `apt-get remove PACKAGE` would take ("Remv name [version]" lines of a simulated run)."""
+    done = subprocess.run([APT, "-s", "remove", package], capture_output=True, text=True,
+                          env=dict(os.environ, LANG="C"))
+    return re.findall(r"^Remv (\S+)", done.stdout, re.M)
+
+
+def main(argv: list[str]) -> int:
+    word = argv[0] if argv else ""
+    if word not in ("install", "remove", "upgrade", "refresh") or (word in ("install", "remove")) != (len(argv) == 2) \
+            or (word in ("upgrade", "refresh") and len(argv) != 1):
+        say("ERROR say: install PACKAGE, remove PACKAGE, upgrade or refresh")
+        return 2
+    if os.geteuid() != 0 and not (SIMULATE or "PR7OS_APT" in os.environ):
+        say("ERROR this needs administrator rights (start it with pkexec)")
+        return 1
+    if word in ("install", "remove"):
+        pkg = argv[1]
+        if not PACKAGE.match(pkg):
+            say(f"ERROR {pkg!r} isn't a Debian package name")
+            return 2
+        if word == "install":
+            say(f"STEP Installing {pkg}")
+            rc = apt("install", "-y", pkg)
+        else:
+            gone = would_remove(pkg)
+            bad = [g for g in gone if PROTECTED.match(g)]
+            if bad:
+                say(f"ERROR removing {pkg} would also remove {', '.join(bad)}: left as it is")
+                return 3
+            say(f"STEP Removing {pkg}" + (f" (and {len(gone) - 1} more it needs)" if len(gone) > 1 else ""))
+            rc = apt("remove", "-y", pkg)
+        if rc:
+            say(f"ERROR apt-get stopped with code {rc}")
+            return rc
+        say(f"DONE {word} {pkg}")
+        return 0
+    if word == "refresh":
+        say("STEP Fetching the lists of what's newest")
+        rc = apt("update", "-q")
+        say("DONE refresh" if rc == 0 else f"ERROR apt-get stopped with code {rc}")
+        return rc
+    say("STEP Taking a snapshot of the system (Timeshift)")
+    try:
+        import pr7os_update as u
+        say(f"LOG Snapshot: {u.snapshot('Debian updates')}")
+    except Exception as e:  # noqa: BLE001 - a snapshot is never what stops an update
+        say(f"LOG No snapshot: {e}")
+    say("STEP Installing what's newer")
+    rc = apt("upgrade", "-y")
+    say("DONE upgrade" if rc == 0 else f"ERROR apt-get stopped with code {rc}")
+    return rc
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

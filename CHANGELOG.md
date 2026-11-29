@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.14.6
+
+- **PR7-SS, the family's settings.** Display (your screens as they sit: drag to arrange, resolution, refresh rate,
+  size, rotation, HDR, main screen; changes undo themselves after 15 s unless you keep them; night light with its
+  warmth), Sound (outputs and microphone with volume and live level bars), Network (Wi-Fi, cable, hotspot, airplane
+  mode, what the firewall lets in, Tailscale), Bluetooth (pair, connect, battery), Power (power mode, screen off,
+  sleep, the power button), Users (accounts, lock the screen after, sign-in), Updates, and the Paragon pages:
+  Appearance (finish and font), Remote access (SSH, remote desktop and its account, from anywhere), Backups and drives.
+  Plasma's own pages (keyboard, mouse, shortcuts, language, time, printers, accessibility) open from its MORE list.
+- **PR7-SW, the family's software centre.** Debian's packages and Flathub's apps in one list, every icon on the family
+  key: Explore, categories, search, Installed, and an app's page (Debian 13 or Flathub, what each gives, screenshots,
+  and the family app that already does the same job). Updates puts PR7-OS, Debian and Flathub in one list with UPDATE
+  ALL (a snapshot first). Removing something that would take PR7-OS or the desktop with it is refused.
+- System Settings and Discover are out of the menu (PR7-SS and PR7-SW do their jobs); Steam's page opens in PR7-SW.
+
 ## 0.14.5
 
 - **The family's apps everywhere.** KDE's own file manager, editors, viewers, players, terminal, system monitor, disk

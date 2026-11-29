@@ -1,0 +1,79 @@
+---
+File: DEP-11
+Version: '1.0'
+Origin: debian-trixie-main
+MediaBaseUrl: https://appstream.debian.org/media/pool
+Priority: 50
+---
+Type: desktop-application
+ID: org.keepassxc.KeePassXC
+Package: keepassxc
+Name:
+  C: KeePassXC
+  de: KeePassXC
+Summary:
+  C: Community-driven port of the Windows application “KeePass Password Safe”
+Description:
+  C: >-
+    <p>KeePassXC is an application for people with extremely high demands on secure
+    personal data management.</p>
+    <ul>
+      <li>Auto-Type</li>
+      <li>Browser integration</li>
+    </ul>
+ProjectLicense: GPL-2.0+ OR GPL-3.0+
+Categories:
+- Utility
+- Security
+Keywords:
+  C:
+  - security
+  - privacy
+  - password-manager
+Url:
+  homepage: https://keepassxc.org/
+DeveloperName:
+  C: KeePassXC Team
+Icon:
+  cached:
+  - name: keepassxc_keepassxc.png
+    width: 64
+    height: 64
+  - name: keepassxc_keepassxc.png
+    width: 128
+    height: 128
+  stock: keepassxc
+Screenshots:
+- default: true
+  caption:
+    C: 'Main window: entries'
+  thumbnails:
+  - url: org/keepassxc/KeePassXC/a/image-1_624x351.png
+    width: 624
+    height: 351
+  source-image:
+    url: org/keepassxc/KeePassXC/a/image-1_orig.png
+    width: 1280
+    height: 720
+Provides:
+  mediatypes:
+  - application/x-keepass2
+---
+Type: desktop-application
+ID: vim.desktop
+Package: vim-gtk3
+Name:
+  C: GVim
+Summary:
+  C: "Edit text files: the programmer's editor"
+Categories:
+- Utility
+- TextEditor
+Icon:
+  stock: gvim
+---
+Type: addon
+ID: org.gimp.GIMP.plugin
+Package: gimp-plugin
+Name:
+  C: A plugin

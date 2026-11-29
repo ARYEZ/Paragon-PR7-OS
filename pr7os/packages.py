@@ -79,13 +79,27 @@ SYSTEM_FILES = {    # the system package's own files -> source in pr7os/static/s
     "usr/share/polkit-1/actions/org.paragon.pr7os.drivers.policy": "../welcome/org.paragon.pr7os.drivers.policy",
     "usr/share/applications/pr7os-welcome.desktop": "../welcome/pr7os-welcome.desktop",
     "etc/xdg/autostart/pr7os-welcome.desktop": "../welcome/pr7os-welcome-autostart.desktop",
+    # PR7-SS (settings) and PR7-SW (software): the family's window kit and PR7-OS's theme beside it
+    "usr/share/paragon/ui/paragon_ui.py": "../ui/paragon_ui.py",
+    "usr/share/paragon/ui/theme.py": "../../theme.py",
+    "usr/bin/pr7-ss": "../settings/pr7-ss",
+    "usr/share/paragon/settings/settings.py": "../settings/settings.py",
+    "usr/share/paragon/settings/ss_core.py": "../settings/ss_core.py",
+    "usr/share/applications/pr7-ss.desktop": "../settings/pr7-ss.desktop",
+    "usr/bin/pr7-sw": "../software/pr7-sw",
+    "usr/share/paragon/software/software.py": "../software/software.py",
+    "usr/share/paragon/software/sw_core.py": "../software/sw_core.py",
+    "usr/libexec/paragon/pr7os-software-helper": "../software/pr7os-software-helper",
+    "usr/share/polkit-1/actions/org.paragon.pr7os.software.policy": "../software/org.paragon.pr7os.software.policy",
+    "usr/share/applications/pr7-sw.desktop": "../software/pr7-sw.desktop",
 }
 EXECUTABLE = {"usr/bin/pr7os-update", "usr/libexec/paragon/pr7os-update-helper", "usr/bin/pr7os-steam",
               "usr/bin/pr7os-welcome", "usr/libexec/paragon/pr7os-ssh-helper",
               "usr/libexec/paragon/pr7os-drivers-helper", "usr/libexec/paragon/pr7os-flatpak-gl",
               "usr/libexec/paragon/pr7os-remote-helper", "usr/libexec/paragon/pr7os-remote-awake",
               "usr/libexec/paragon/pr7os-greeter-check", "usr/libexec/paragon/pr7os-disk-health",
-              "usr/libexec/paragon/pr7os-anywhere-helper",
+              "usr/libexec/paragon/pr7os-anywhere-helper", "usr/bin/pr7-ss", "usr/bin/pr7-sw",
+              "usr/libexec/paragon/pr7os-software-helper",
               "etc/initramfs-tools/hooks/paragon-plymouth-fonts"}
 
 
@@ -195,7 +209,7 @@ CONTROL = {
                              "Qt (PySide6, PyQt6) and the other Python packages the Paragon apps use."),
     "paragon-pr7os-system": ("all", "python3, paragon-pr7os-python, pkexec, avahi-daemon, libnss-mdns, cups, print-manager, unattended-upgrades, "
                                     "curl, wget, git, unzip, htop, ufw, plasma-firewall, flatpak, "
-                                    "plasma-discover-backend-flatpak, mesa-vulkan-drivers, gamemode, xdg-utils, timeshift, pciutils, mokutil, xrdp, xorgxrdp, pipewire-module-xrdp, kwin-x11, xserver-xorg-input-libinput, libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-kf6, libreoffice-style-breeze, pulseaudio-utils, smartmontools, kdeconnect",
+                                    "plasma-discover-backend-flatpak, mesa-vulkan-drivers, gamemode, xdg-utils, timeshift, pciutils, mokutil, xrdp, xorgxrdp, pipewire-module-xrdp, kwin-x11, xserver-xorg-input-libinput, libreoffice-writer, libreoffice-calc, libreoffice-impress, libreoffice-kf6, libreoffice-style-breeze, pulseaudio-utils, smartmontools, kdeconnect, appstream, rfkill, bluez",
                              "Paragon PR7-OS system",
                              "What PR7-OS adds to Debian's Plasma: names on the network (name.local), printing, Debian's\n"
                              " security fixes by themselves, command-line basics, the firewall, Flatpak with Flathub\n"

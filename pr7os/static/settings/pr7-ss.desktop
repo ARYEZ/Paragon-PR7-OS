@@ -1,0 +1,29 @@
+[Desktop Entry]
+Type=Application
+Name=PR7-SS Settings
+GenericName=Settings
+Comment=Paragon PR7-SS: display, sound, network, Bluetooth, power, users, updates
+Exec=pr7-ss %u
+Icon=paragon-pr7-ss
+Categories=Settings;System;
+Keywords=settings;display;screen;sound;volume;wifi;network;bluetooth;power;users;updates;appearance;
+Terminal=false
+StartupWMClass=pr7-ss
+X-KDE-Paragon=true
+Actions=display;sound;network;bluetooth;
+
+[Desktop Action display]
+Name=Display
+Exec=pr7-ss display
+
+[Desktop Action sound]
+Name=Sound
+Exec=pr7-ss sound
+
+[Desktop Action network]
+Name=Network
+Exec=pr7-ss network
+
+[Desktop Action bluetooth]
+Name=Bluetooth
+Exec=pr7-ss bluetooth

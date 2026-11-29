@@ -127,6 +127,19 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   and removes the theme's own same-named copies; `.stamp` skips unchanged ones. The look's trigger on
   /usr/share/applications runs `setup_look.py triggered $2` -> the light `menus` pass (hide, LibreOffice names, keys; no
   initramfs); Flatpak entries: `pr7os-app-icons.path` (system package). Don't redraw family apps (`key_icons.OURS`).
+- **0.14.6, PR7-SS / PR7-SW** (in this repo, like Welcome: Linux-only parts of PR7-OS, system package): `static/ui/
+  paragon_ui.py` (the mock-ups' kit: AppWindow sidebar + pages, Card / Switch / Slider / Meter / SignalBars / Dot / Chip,
+  `background()` = thread + queued signal, `SYNC` in tests; pr7os/theme.py ships beside it as ui/theme.py; finish
+  followed every 2 s). PR7-SS = `static/settings/settings.py` (pages) + `ss_core.py` (no Qt: kscreen-doctor -j and
+  display_args / restore_args / snap_beside, pactl + parec peaks, nmcli -t `split_terse`, rfkill, bluetoothctl,
+  powerprofilesctl, powerdevilrc [AC][Display|SuspendAndShutdown], kscreenlockerrc, /etc/passwd); imports welcome.py
+  for finish / font / night light / remote / Tailscale / backups / drives (Remote access runs Welcome's steps); reads
+  `query`, changes `configure`. PR7-SW = `static/software/software.py` + `sw_core.py` (no Qt: our DEP-11 reader for
+  /var/lib/swcatalog/yaml (no YAML library in the venv), Flathub appstream.xml.gz, `merge` by id, cache pickle by file
+  stamps, search, installed (dpkg-query, flatpak list), updates (apt list --upgradable, flatpak remote-ls), apt history,
+  `family_for`), `pr7os-software-helper` (pkexec: install / remove (apt-get -s first, PROTECTED refused) / upgrade
+  (snapshot) / refresh). Jobs one at a time (`Window.runner` in tests). Icons 7SS / 7SW / 7OS by assets. HIDE has
+  systemsettings / discover. CI: both `--selftest`s, PR7-SW on Debian's real DEP-11, the helper simulated.
 - **Remote desktop signed out / awake** (0.11.1): TURN ON runs `welcome.network_for_everyone` in the session (nmcli:
   active Wi-Fi / Ethernet -> connection.permissions "", an agent-owned Wi-Fi psk read with -s and stored with
   psk-flags 0); `static/system/pr7os-remote-awake` (+ .service, enabled by setup_system) holds `systemd-inhibit

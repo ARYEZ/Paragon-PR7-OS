@@ -772,6 +772,10 @@ def build(root: Path) -> list[Path]:
     out.append(write(root, f"{share}/paragon/lo_icons.py", (STATIC / "lo_icons.py").read_text(encoding="utf-8")))
     # every other app's icon on the family key (style B): the empty key, and key_icons.py that puts the glyphs on it
     out.append(write(root, f"{share}/paragon/key-frame.png", key_frame(512)))
+    # PR7-OS's own apps on the family key: PR7-SS (settings), PR7-SW (software), and PR7-OS itself (its updates)
+    for letters in ("SS", "SW", "OS"):
+        out.append(write(root, f"{share}/icons/hicolor/256x256/apps/paragon-pr7-{letters.lower()}.png",
+                         libreoffice_icon(letters, 256)))
     out.append(write(root, f"{share}/paragon/key_icons.py", (STATIC / "key_icons.py").read_text(encoding="utf-8")))
     # the changelog, for What's new after an update (the look package carries every release's version)
     out.append(write(root, f"{share}/paragon/CHANGELOG.md", (HERE.parent / "CHANGELOG.md").read_text(encoding="utf-8")))

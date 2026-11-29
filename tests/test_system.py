@@ -646,6 +646,7 @@ def test_kde_duplicates_hidden_from_menu_and_search(tmp_path, monkeypatch):
     (apps / "org.kde.dolphin.desktop").write_text(dolphin)
     (apps / "org.kde.konsole.desktop").write_text("[Desktop Entry]\nName=Konsole\nExec=konsole\n")
     (apps / "systemsettings.desktop").write_text("[Desktop Entry]\nName=System Settings\nExec=systemsettings\n")
+    (apps / "org.kde.kinfocenter.desktop").write_text("[Desktop Entry]\nName=Info Center\nExec=kinfocenter\n")
     db = tmp_path / "diversions"
     tool = tmp_path / "bin/dpkg-divert"
     tool.parent.mkdir()
@@ -668,7 +669,8 @@ esac
     assert "Exec=dolphin %u" in main and "MimeType=inode/directory;" in main and "Name=New Window" in action
     assert (apps / "org.kde.dolphin.desktop.paragon-orig").read_text() == dolphin
     assert "NoDisplay=true" in (apps / "org.kde.konsole.desktop").read_text()
-    assert "NoDisplay" not in (apps / "systemsettings.desktop").read_text()      # not a duplicate: shown
+    assert "NoDisplay" not in (apps / "org.kde.kinfocenter.desktop").read_text()  # not a duplicate: shown
+    assert "X-Paragon-Instead=PR7-SS" in (apps / "systemsettings.desktop").read_text()   # PR7-SS does its job
     assert not (apps / "org.kde.kate.desktop").exists()                          # not installed: nothing made up
     (apps / "org.kde.dolphin.desktop.paragon-orig").write_text(dolphin.replace("Exec=dolphin %u", "Exec=dolphin2 %u"))
     mod.hide_duplicates()                                                        # Dolphin updated: hidden again

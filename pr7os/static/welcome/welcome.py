@@ -12,7 +12,7 @@
                 REMOTE ACCOUNT makes <you>-remote; COPY MY SETTINGS gives it your finish, font and Welcome choice
     DRIVERS     pr7os-drivers-helper: firmware for any PC, the NVIDIA driver for an NVIDIA card (and Secure Boot's key)
     PRINTERS    Plasma's printer settings
-    STEAM       pr7os-steam (Discover on Steam's Flathub page, or Steam itself); BIG PICTURE AT SIGN-IN: Steam's TV
+    STEAM       pr7os-steam (PR7-SW on Steam's Flathub page, or Steam itself); BIG PICTURE AT SIGN-IN: Steam's TV
                 mode at sign-in (~/.config/autostart/paragon-steam-bigpicture.desktop; nothing if Steam isn't there)
     BACKUPS     PR7-BK's ready-made home backup (`pr7-bk --new-home-backup`: home, daily 03:00, caches out)
     UPDATES     PR7-OS Update

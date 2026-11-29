@@ -328,7 +328,8 @@ HIDE = {"org.kde.dolphin.desktop": "PR7-E", "org.kde.kate.desktop": "PR7-W", "or
         "org.kde.dragonplayer.desktop": "PR7-M", "org.kde.ark.desktop": "PR7-Z", "org.kde.spectacle.desktop": "PR7-Q",
         "org.kde.konsole.desktop": "PR7-TM", "org.kde.plasma-systemmonitor.desktop": "PR7-SM",
         "org.kde.filelight.desktop": "PR7-DU", "org.kde.kfind.desktop": "PR7-IS",
-        "org.kde.konqueror.desktop": "Firefox", "kfmclient_html.desktop": "Firefox"}
+        "org.kde.konqueror.desktop": "Firefox", "kfmclient_html.desktop": "Firefox",
+        "systemsettings.desktop": "PR7-SS", "org.kde.discover.desktop": "PR7-SW"}
 
 
 def hidden_entry(original: str, instead: str) -> str:

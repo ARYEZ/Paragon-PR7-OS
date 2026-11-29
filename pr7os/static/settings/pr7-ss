@@ -1,0 +1,5 @@
+#!/bin/sh
+# Paragon PR7-SS on PR7-OS (the apps' Python environment has PySide6)
+# its text in Bebas Neue, unless you chose Inter (PR7-SS > APPEARANCE > FONT)
+[ "$(cat "${XDG_CONFIG_HOME:-$HOME/.config}/paragon/font" 2>/dev/null)" = inter ] || export FONTCONFIG_FILE=/etc/paragon/fonts-apps.conf
+exec /opt/paragon/venv/bin/python /usr/share/paragon/settings/settings.py "$@"

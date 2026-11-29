@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=PR7-SW Software
+GenericName=Software Centre
+Comment=Paragon PR7-SW: Debian's packages and Flathub's apps in one list
+Exec=pr7-sw %u
+Icon=paragon-pr7-sw
+Categories=System;PackageManager;
+Keywords=software;apps;install;store;flathub;flatpak;debian;updates;
+Terminal=false
+StartupWMClass=pr7-sw
+X-KDE-Paragon=true
+Actions=updates;installed;
+
+[Desktop Action updates]
+Name=Updates
+Exec=pr7-sw updates
+
+[Desktop Action installed]
+Name=Installed
+Exec=pr7-sw installed
