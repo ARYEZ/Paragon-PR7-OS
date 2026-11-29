@@ -239,7 +239,11 @@ def home_address() -> str:
         return ""
 
 
-def remote_view(running: bool, host: str, address: str) -> str:
+def remote_view(running: bool, host: str, address: str, state: str = "") -> str:
+    if state == "starting":
+        return "On: the remote desktop server is starting (the PC has just started)."
+    if state == "failed":
+        return "Switched on, but the remote desktop server didn't start: TURN ON again, or restart the PC."
     if not running:
         return "Off: other computers can't open a desktop on this one."
     where = (address if address and not address.startswith("127.") else f"{host}.local")
@@ -679,6 +683,9 @@ class Window(QWidget):
         lay.addWidget(box)
         self.remote = remote_state()
         self.show_remote()
+        self.remote_timer = QTimer(self)
+        self.remote_timer.timeout.connect(self.recheck_remote)
+        self.remote_timer.start(5000)
 
         box, row, self.drivers_text = card("DRIVERS", "")
         self.drivers_key = QPushButton("")
@@ -988,12 +995,22 @@ class Window(QWidget):
                 self.last_line = line
 
     def show_remote(self, note: str = "") -> None:
-        self.remote_text.setText(note or remote_view(self.remote == "on", socket.gethostname(), home_address()))
-        self.remote_key.setText("TURN OFF" if self.remote == "on" else "TURN ON")
+        self.remote_text.setText(note or remote_view(self.remote == "on", socket.gethostname(), home_address(),
+                                                     self.remote))
+        self.remote_key.setText("TURN OFF" if self.remote in ("on", "starting") else "TURN ON")
         self.remote_key.setEnabled(True)
 
+    def recheck_remote(self) -> None:
+        """Every few seconds while Welcome is open: the card follows xrdp (it's often still starting at sign-in)."""
+        if self.proc is not None and self.proc.state() != QProcess.ProcessState.NotRunning:
+            return                                     # a TURN ON / OFF is under way: its own lines are showing
+        now = remote_state()
+        if now != self.remote:
+            self.remote = now
+            self.show_remote()
+
     def toggle_remote(self) -> None:
-        word = "off" if self.remote == "on" else "on"
+        word = "off" if self.remote in ("on", "starting") else "on"
         self.remote_key.setEnabled(False)
         self.network_note = ""
         if word == "on":

@@ -5,7 +5,7 @@
                                 every boot: Windows' Remote Desktop Connection logs in with your PR7-OS user name and
                                 password and gets a Plasma session of its own (X11)
     pr7os-remote-helper off     stopped, and not started at boot (the packages stay)
-    pr7os-remote-helper state   "on" or "off" (no root needed)
+    pr7os-remote-helper state   "on", "starting", "failed" or "off" (no root needed)
     pr7os-remote-helper account <you>-remote, an account of its own for remote desktop (you stay signed in at the PC:
                                 one account can't run two desktops); its password is read from standard input (never
                                 an argument, which any program could read); no administrator rights. Again = new password
@@ -208,8 +208,15 @@ def settings() -> int:
 
 
 def state() -> str:
-    done = subprocess.run([SYSTEMCTL, "is-active", "xrdp"], capture_output=True, text=True)
-    return "on" if done.stdout.strip() == "active" else "off"
+    """on (running), starting (switched on, not running yet: just after the PC started), failed (switched on but it
+    didn't start), off. Welcome opens as you sign in, often before xrdp is up: "starting" isn't "off"."""
+    active = subprocess.run([SYSTEMCTL, "is-active", "xrdp"], capture_output=True, text=True).stdout.strip()
+    if active == "active":
+        return "on"
+    if active == "failed":
+        return "failed"
+    enabled = subprocess.run([SYSTEMCTL, "is-enabled", "xrdp"], capture_output=True, text=True).stdout.strip()
+    return "starting" if enabled == "enabled" or active in ("activating", "reloading") else "off"
 
 
 def main(argv: list[str]) -> int:

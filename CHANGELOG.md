@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.3
+
+- **Welcome no longer says remote desktop is off right after a restart.** Remote desktop was on all along (switched
+  on, running, and taking connections), but Welcome opens as you sign in, often a moment before the remote desktop
+  server is up, and it looked only once. The card now says "starting" while it starts, follows it every few seconds
+  while Welcome is open, and says so plainly if it ever fails to start.
+
 ## 0.14.2
 
 - **Drive health warnings.** Every drive's own health report (SMART) is checked daily. When one says it's failing,

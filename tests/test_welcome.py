@@ -578,3 +578,36 @@ def test_phone_card(welcome):
     [key] = [b for b in w.findChildren(QPushButton) if b.text() == "PAIR A PHONE"]
     key.click()
     assert w.started[-1] == ["kdeconnect-app"]
+
+
+def test_remote_helper_states(tmp_path):
+    """state: on / starting (switched on, not up yet: just after the PC started) / failed / off."""
+    answers = tmp_path / "answers"
+    tool = tmp_path / "systemctl"
+    tool.write_text(f'#!/bin/sh\n. "{answers}"\ncase "$1" in is-active) echo "$ACTIVE";; is-enabled) echo "$ENABLED";; esac\n')
+    tool.chmod(0o755)
+    env = dict(os.environ, PR7OS_SYSTEMCTL=str(tool))
+    for active, enabled, want in (("active", "enabled", "on"), ("activating", "enabled", "starting"),
+                                  ("inactive", "enabled", "starting"), ("failed", "enabled", "failed"),
+                                  ("inactive", "disabled", "off")):
+        answers.write_text(f"ACTIVE={active}\nENABLED={enabled}\n")
+        got = subprocess.run([sys.executable, str(WELCOME / "pr7os-remote-helper"), "state"], env=env,
+                             capture_output=True, text=True).stdout.strip()
+        assert got == want, (active, enabled, got)
+
+
+def test_the_remote_card_catches_up_after_sign_in(welcome):
+    mod, w, tmp = welcome
+    state = tmp / "remote-state"
+    state.write_text("starting")                                   # Welcome opened before xrdp was up
+    w.remote = mod.remote_state()
+    w.show_remote()
+    assert w.remote_text.text().startswith("On: the remote desktop server is starting")
+    assert w.remote_key.text() == "TURN OFF"
+    state.write_text("on")
+    w.recheck_remote()                                             # the 5-second look
+    assert w.remote == "on" and w.remote_text.text().startswith("On: in Windows' Remote Desktop Connection")
+    assert w.remote_timer.isActive() and w.remote_timer.interval() == 5000
+    state.write_text("failed")
+    w.recheck_remote()
+    assert "didn't start" in w.remote_text.text() and w.remote_key.text() == "TURN ON"

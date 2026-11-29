@@ -105,6 +105,9 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   + KWin reconfigure; names from KWin 6.3's nightlightsettings.kcfg). Firewall: KDE Connect 1714-1764 from
   HOME_NETWORKS only (`phone_link`, marker phone-link-home; deletes the old from-anywhere rules; retried by
   pr7os-remote-desktop-firewall.service, whose Conditions are |-ORed). System Depends + smartmontools, kdeconnect.
+- **0.14.3**: remote helper `state` = on / starting (enabled, not active yet) / failed / off; Welcome's REMOTE
+  DESKTOP card shows each and `recheck_remote` (QTimer 5 s, skipped while a TURN ON / OFF runs) follows xrdp: with
+  autologin Welcome opened before xrdp was active and said "Off" for good (the owner's report; xrdp was fine).
 - **Remote desktop signed out / awake** (0.11.1): TURN ON runs `welcome.network_for_everyone` in the session (nmcli:
   active Wi-Fi / Ethernet -> connection.permissions "", an agent-owned Wi-Fi psk read with -s and stored with
   psk-flags 0); `static/system/pr7os-remote-awake` (+ .service, enabled by setup_system) holds `systemd-inhibit
