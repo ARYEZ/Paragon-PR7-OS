@@ -118,6 +118,15 @@ a live ISO with the Calamares installer. The owner writes Python; explain the wh
   tailscale tailscale-archive-keyring, tailscaled, `tailscale set --operator=<user>`, ufw 3389 in on tailscale0;
   state: `tailscale status --json`), polkit org.paragon.pr7os.anywhere; Welcome runs `tailscale up` as the operator
   and opens the printed login URL (`login_url`). PR7-E 1.4.9: `places.windows_drives` (~/thinclient_drives).
+- **0.14.5, the family everywhere**: `setup_look.HIDE` (KDE's duplicates -> the family app) = entries diverted, a copy
+  with NoDisplay=true (`hidden_entry`; menus and KRunner skip it; programs stay). /etc/xdg/kdeglobals [General]
+  `assets.DEFAULT_APPS` (TerminalService pr7-tm.desktop: KIO's terminal launcher adds `-e` and sets the folder, PR7-TM
+  0.1.1 takes both; BrowserApplication firefox-esr); `apps.WEB` -> Firefox in mimeapps. Style B keys: `assets.key_frame`
+  -> usr/share/paragon/key-frame.png, `static/key_icons.py` (venv) draws every shown non-family app's icon duotone
+  (greys onyx..pearl, colours red..orange) on it into <Paragon themes>/apps/paragon-keys (Scalable 8-512, in index.theme)
+  and removes the theme's own same-named copies; `.stamp` skips unchanged ones. The look's trigger on
+  /usr/share/applications runs `setup_look.py triggered $2` -> the light `menus` pass (hide, LibreOffice names, keys; no
+  initramfs); Flatpak entries: `pr7os-app-icons.path` (system package). Don't redraw family apps (`key_icons.OURS`).
 - **Remote desktop signed out / awake** (0.11.1): TURN ON runs `welcome.network_for_everyone` in the session (nmcli:
   active Wi-Fi / Ethernet -> connection.permissions "", an agent-owned Wi-Fi psk read with -s and stored with
   psk-flags 0); `static/system/pr7os-remote-awake` (+ .service, enabled by setup_system) holds `systemd-inhibit

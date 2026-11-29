@@ -174,10 +174,16 @@ def autostart_entry(app: App) -> str:
             "X-KDE-autostart-phase=2\n")
 
 
+BROWSER = "firefox-esr.desktop"
+# web pages and links: Firefox (PR7-W still offers to edit .html under Open with)
+WEB = ("text/html", "application/xhtml+xml", "x-scheme-handler/http", "x-scheme-handler/https")
+
+
 def mimeapps() -> str:
     out = ["[Default Applications]"]
     for app in APPS:
-        out += [f"{m}={app.command}.desktop" for m in app.default_for]
+        out += [f"{m}={app.command}.desktop" for m in app.default_for if m not in WEB]
+    out += [f"{m}={BROWSER}" for m in WEB]
     out += ["", "[Added Associations]"]
     for app in APPS:
         out += [f"{m}={app.command}.desktop;" for m in app.mime]

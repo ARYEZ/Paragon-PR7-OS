@@ -126,7 +126,7 @@ def flathub() -> str:
 
 
 SERVICES = ["pr7os-flatpak-gl.service", "pr7os-remote-desktop-firewall.service", "pr7os-remote-awake.service",
-            "pr7os-greeter-check.service", "pr7os-disk-health.timer"]
+            "pr7os-greeter-check.service", "pr7os-disk-health.timer", "pr7os-app-icons.path"]
 USER_TIMERS = ["pr7os-disk-health-notify.timer"]     # for every account (systemctl --global)
 
 

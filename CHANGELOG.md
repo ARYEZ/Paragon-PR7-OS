@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.5
+
+- **The family's apps everywhere.** KDE's own file manager, editors, viewers, players, terminal, system monitor, disk
+  usage and search (Dolphin, Kate, KWrite, Okular, Gwenview, Elisa, Dragon Player, Ark, Spectacle, Konsole, System
+  Monitor, Filelight, KFind) are out of the menu and search: PR7-E, W, R, P, M, Z, Q, TM, SM, DU and IS do their jobs.
+  They're hidden, not removed, so anything that calls them still works, and they stay hidden when Debian updates them.
+- **PR7-TM is Plasma's terminal**: Run in terminal, Open Terminal Here and apps that need a terminal open PR7-TM (in the
+  right folder; a program run that way stays on screen when it ends, R runs it again).
+- **Firefox is the browser**: web links and web pages open in Firefox; Konqueror is out of the menu. PR7-W is still
+  offered for .html files under Open with.
+- **Every other app's icon on the family key**: System Settings, Discover, Firefox and any app you install (Debian or
+  Flatpak) are drawn the way the family's are: their own picture in pearl and the family red and orange, on the black
+  key with the gradient rim.
+
 ## 0.14.4
 
 - **Every icon in the family's colours.** Plasma's icons (Breeze) are recoloured on the PC into two new icon themes,

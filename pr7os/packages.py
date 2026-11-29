@@ -62,6 +62,8 @@ SYSTEM_FILES = {    # the system package's own files -> source in pr7os/static/s
     "usr/libexec/paragon/pr7os-disk-health": "pr7os-disk-health",
     "usr/lib/systemd/system/pr7os-disk-health.service": "pr7os-disk-health.service",
     "usr/lib/systemd/system/pr7os-disk-health.timer": "pr7os-disk-health.timer",
+    "usr/lib/systemd/system/pr7os-app-icons.path": "pr7os-app-icons.path",
+    "usr/lib/systemd/system/pr7os-app-icons.service": "pr7os-app-icons.service",
     "usr/lib/systemd/user/pr7os-disk-health-notify.service": "pr7os-disk-health-notify.service",
     "usr/lib/systemd/user/pr7os-disk-health-notify.timer": "pr7os-disk-health-notify.timer",
     # Paragon Welcome (pr7os/static/welcome): finish, keys, SSH, printers, Steam, updates
@@ -113,12 +115,17 @@ def python_version(venv: Path) -> str:
     return f"1+{digest}"
 
 
+# any app's menu entry installed or updated: KDE's duplicates hidden again, LibreOffice's renamed, its icon on the key
+# (setup_look.py's light pass: postinst gets the trigger names)
+MENU_TRIGGERS = "interest-noawait /usr/share/applications\n"
+
 SCRIPTS = {
     "paragon-pr7os-look": {
         "postinst": """#!/bin/sh
 set -e
 case "$1" in
-    configure|triggered) python3 /usr/share/paragon/setup_look.py configure ;;
+    configure) python3 /usr/share/paragon/setup_look.py configure ;;
+    triggered) python3 /usr/share/paragon/setup_look.py triggered $2 ;;
 esac
 """,
         "prerm": """#!/bin/sh
@@ -136,7 +143,7 @@ interest-noawait /usr/lib/libreoffice/program
 interest-noawait /etc/libreoffice
 interest-noawait /usr/share/icons/breeze
 interest-noawait /usr/share/icons/breeze-dark
-""",
+""" + MENU_TRIGGERS,
     },
     "paragon-pr7os-apps": {
         "postinst": """#!/bin/sh

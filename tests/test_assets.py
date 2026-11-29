@@ -143,6 +143,9 @@ def test_system_defaults_are_obsidian(built):
     root, _ = built
     kdeglobals = (root / "etc/xdg/kdeglobals").read_text()
     assert "LookAndFeelPackage=org.paragon.pr7os.obsidian" in kdeglobals and "[Colors:Window]" in kdeglobals
+    general = kdeglobals.split("[General]\n", 1)[1].split("\n[", 1)[0]             # Plasma's terminal and browser
+    assert "TerminalApplication=pr7-tm\n" in general and "TerminalService=pr7-tm.desktop\n" in general
+    assert "BrowserApplication=firefox-esr.desktop\n" in general
     assert "theme=__aurorae__svg__Paragon-Obsidian" in (root / "etc/xdg/kwinrc").read_text()
     assert "name=paragon" in (root / "etc/xdg/plasmarc").read_text()
     assert "[Colors:Complementary]" in (root / "usr/share/paragon/plasma-colors").read_text()

@@ -193,7 +193,7 @@ def test_the_flatpak_nvidia_service_is_switched_on(system):
     mod.main(["configure"])
     calls = log.read_text().splitlines()
     assert ("systemctl enable pr7os-flatpak-gl.service pr7os-remote-desktop-firewall.service pr7os-remote-awake.service "
-            "pr7os-greeter-check.service pr7os-disk-health.timer") in calls
+            "pr7os-greeter-check.service pr7os-disk-health.timer pr7os-app-icons.path") in calls
     assert "systemctl --global enable pr7os-disk-health-notify.timer" in calls      # every account's drive warnings
 
 
@@ -632,3 +632,55 @@ def test_the_paragon_icon_theme(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "ICONS", tmp_path / "icons")
     mod.icon_themes_back()
     assert not dst.exists()
+
+
+def test_kde_duplicates_hidden_from_menu_and_search(tmp_path, monkeypatch):
+    """Dolphin, Kate, Konsole, Konqueror ... are set aside and a hidden copy takes their place: NoDisplay=true in the
+    main group (Kickoff and KRunner skip it), everything else (Exec, MimeType, actions) as KDE wrote it, so programs
+    that call them still work. An update of Dolphin lands on the set-aside copy; removing the look shows them again."""
+    mod = load(STATIC / "setup_look.py", "setup_look_hide")
+    apps = tmp_path / "apps"
+    apps.mkdir()
+    dolphin = ("[Desktop Entry]\nType=Application\nName=Dolphin\nExec=dolphin %u\nMimeType=inode/directory;\n"
+               "NoDisplay=false\nActions=new-window;\n\n[Desktop Action new-window]\nName=New Window\nExec=dolphin\n")
+    (apps / "org.kde.dolphin.desktop").write_text(dolphin)
+    (apps / "org.kde.konsole.desktop").write_text("[Desktop Entry]\nName=Konsole\nExec=konsole\n")
+    (apps / "systemsettings.desktop").write_text("[Desktop Entry]\nName=System Settings\nExec=systemsettings\n")
+    db = tmp_path / "diversions"
+    tool = tmp_path / "bin/dpkg-divert"
+    tool.parent.mkdir()
+    tool.write_text(f'''#!/bin/sh
+db="{db}"; touch "$db"
+case "$1" in
+  --list) grep -xF "$2" "$db" | sed 's/$/ by paragon/' ;;
+  --package) shift 2
+    if [ "$1" = --divert ]; then to="$2"; shift 3; path="$2"; mv "$path" "$to"; echo "$path" >> "$db"
+    else path="$3"; grep -vxF "$path" "$db" > "$db.n"; mv "$db.n" "$db"; mv "$path.paragon-orig" "$path"; fi ;;
+esac
+''')
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tool.parent}:{os.environ['PATH']}")
+    monkeypatch.setattr(mod, "APPS", apps)
+    mod.hide_duplicates()
+    entry = (apps / "org.kde.dolphin.desktop").read_text()
+    main, action = entry.split("[Desktop Action new-window]")
+    assert "NoDisplay=true\n" in main and "NoDisplay=false" not in main and "X-Paragon-Instead=PR7-E" in main
+    assert "Exec=dolphin %u" in main and "MimeType=inode/directory;" in main and "Name=New Window" in action
+    assert (apps / "org.kde.dolphin.desktop.paragon-orig").read_text() == dolphin
+    assert "NoDisplay=true" in (apps / "org.kde.konsole.desktop").read_text()
+    assert "NoDisplay" not in (apps / "systemsettings.desktop").read_text()      # not a duplicate: shown
+    assert not (apps / "org.kde.kate.desktop").exists()                          # not installed: nothing made up
+    (apps / "org.kde.dolphin.desktop.paragon-orig").write_text(dolphin.replace("Exec=dolphin %u", "Exec=dolphin2 %u"))
+    mod.hide_duplicates()                                                        # Dolphin updated: hidden again
+    assert "Exec=dolphin2 %u" in (apps / "org.kde.dolphin.desktop").read_text()
+    mod.show_duplicates()
+    assert (apps / "org.kde.dolphin.desktop").read_text().startswith("[Desktop Entry]\nType=Application\nName=Dolphin")
+    assert "NoDisplay=true" not in (apps / "org.kde.konsole.desktop").read_text()
+
+
+def test_the_look_rehides_after_kde_updates():
+    from pr7os import packages
+    triggers = packages.SCRIPTS["paragon-pr7os-look"]["triggers"]
+    assert "interest-noawait /usr/share/applications\n" in triggers
+    postinst = packages.SCRIPTS["paragon-pr7os-look"]["postinst"]
+    assert "triggered) python3 /usr/share/paragon/setup_look.py triggered $2" in postinst

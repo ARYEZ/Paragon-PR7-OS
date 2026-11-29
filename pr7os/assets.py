@@ -333,6 +333,12 @@ FONT_BOLD = "Bebas Neue,12,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
 FONT_MONO = "DejaVu Sans Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
 
 
+# Plasma's own choices for every account (/etc/xdg/kdeglobals): PR7-TM wherever Plasma opens a terminal (Run in
+# terminal, Open Terminal Here, Terminal=true entries: KIO's terminal launcher), Firefox as the web browser
+DEFAULT_APPS = {"TerminalApplication": "pr7-tm", "TerminalService": "pr7-tm.desktop",
+                "BrowserApplication": "firefox-esr.desktop"}
+
+
 def plasma_settings(finish: str) -> dict[str, dict[str, dict[str, str]]]:
     """{config file: {group: {key: value}}}: what a global theme sets (and the system defaults for OBSIDIAN)."""
     dark = finish == "obsidian"
@@ -602,12 +608,8 @@ def libreoffice_names(module: str) -> str:
             '</oor:component-data>\n</oor:data>\n')
 
 
-def libreoffice_icon(letters: str, n: int = 256) -> QImage:
-    """Paragon Office's icons ("7WD", "7SH", "7SL", "7OF"), drawn as every family app's: the PR7 letters on a
-    piano-black key with the family gradient's edge, the 7 in the gradient, the speed cuts through the letters."""
-    from PySide6.QtGui import QRegion, QTransform
-    img, p = new_image(n, n)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+def _key(p: QPainter, n: int) -> QRectF:
+    """The family key every app icon sits on: the gradient rim, the piano-black face, its gloss. Returns the face."""
     r = QRectF(0, 0, n, n).adjusted(n * .04, n * .04, -n * .04, -n * .04)
     rad = n * .2
     p.setPen(Qt.PenStyle.NoPen)
@@ -624,6 +626,25 @@ def libreoffice_icon(letters: str, n: int = 256) -> QImage:
     p.setClipRect(QRectF(face.left(), face.top(), face.width(), face.height() * .5))
     p.drawRoundedRect(face, rad * .75, rad * .75)
     p.restore()
+    return face
+
+
+def key_frame(n: int = 512) -> QImage:
+    """The empty key, for key_icons.py (which runs on the PC, without the family's theme code)."""
+    img, p = new_image(n, n)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    _key(p, n)
+    p.end()
+    return img
+
+
+def libreoffice_icon(letters: str, n: int = 256) -> QImage:
+    """Paragon Office's icons ("7WD", "7SH", "7SL", "7OF"), drawn as every family app's: the PR7 letters on a
+    piano-black key with the family gradient's edge, the 7 in the gradient, the speed cuts through the letters."""
+    from PySide6.QtGui import QRegion, QTransform
+    img, p = new_image(n, n)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    face = _key(p, n)
     shapes = [widgets.LETTERS[c] for c in letters]
     width = .8 + sum(w + .1 for _, _, w in shapes)                  # 7, then a gap and each letter
     h = min(face.height() * .42, face.width() * .84 / (width + widgets.SLANT))
@@ -722,6 +743,7 @@ def build(root: Path) -> list[Path]:
         body = dict(groups)
         if cfg == "kdeglobals":
             body.update(colour_groups("obsidian"))
+            body["General"] = {**body["General"], **DEFAULT_APPS}
         out.append(write(root, f"etc/xdg/{cfg}", ini(body)))
     # login screen (SDDM): the QML is static, the art is drawn here
     sddm = f"{share}/sddm/themes/paragon"
@@ -748,6 +770,9 @@ def build(root: Path) -> list[Path]:
     for name, (letters, _) in LO_NAMES.items():
         out.append(write(root, f"{share}/paragon/libreoffice/icons/{name}.png", libreoffice_icon(letters)))
     out.append(write(root, f"{share}/paragon/lo_icons.py", (STATIC / "lo_icons.py").read_text(encoding="utf-8")))
+    # every other app's icon on the family key (style B): the empty key, and key_icons.py that puts the glyphs on it
+    out.append(write(root, f"{share}/paragon/key-frame.png", key_frame(512)))
+    out.append(write(root, f"{share}/paragon/key_icons.py", (STATIC / "key_icons.py").read_text(encoding="utf-8")))
     # the changelog, for What's new after an update (the look package carries every release's version)
     out.append(write(root, f"{share}/paragon/CHANGELOG.md", (HERE.parent / "CHANGELOG.md").read_text(encoding="utf-8")))
     # Paragon Office's templates: a folder in a template path is a group in File > New > Templates

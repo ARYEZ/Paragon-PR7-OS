@@ -2,6 +2,9 @@
 """What the paragon-pr7os-look package does once its files are in place (its postinst), and undoes on removal.
 
     python3 setup_look.py configure [--strict]     after installing or updating (and on Plasma's own updates)
+    python3 setup_look.py menus                    an app installed or updated: KDE's duplicates hidden, LibreOffice's
+                                                   entries renamed, every shown app's icon on the family key
+    python3 setup_look.py triggered NAMES          dpkg's triggers: menus when they're all menu entries, else configure
     python3 setup_look.py remove                   the package's removal: Plasma's, GRUB's and Debian's own back
 
 Every step can run any number of times (each update runs it again):
@@ -316,6 +319,58 @@ def libreoffice_back() -> None:
     libreoffice_leftovers()
 
 
+# --------------------------------------------------------------------------- KDE's apps the family replaces
+APPS = Path(os.environ.get("PR7OS_APPS", "/usr/share/applications"))
+# KDE's menu entry -> the family app (or browser) that does its job on PR7-OS. Hidden, never removed: the programs stay
+# for anything that calls them, they just aren't offered twice in the menu and search.
+HIDE = {"org.kde.dolphin.desktop": "PR7-E", "org.kde.kate.desktop": "PR7-W", "org.kde.kwrite.desktop": "PR7-W",
+        "org.kde.okular.desktop": "PR7-R", "org.kde.gwenview.desktop": "PR7-P", "org.kde.elisa.desktop": "PR7-M",
+        "org.kde.dragonplayer.desktop": "PR7-M", "org.kde.ark.desktop": "PR7-Z", "org.kde.spectacle.desktop": "PR7-Q",
+        "org.kde.konsole.desktop": "PR7-TM", "org.kde.plasma-systemmonitor.desktop": "PR7-SM",
+        "org.kde.filelight.desktop": "PR7-DU", "org.kde.kfind.desktop": "PR7-IS",
+        "org.kde.konqueror.desktop": "Firefox", "kfmclient_html.desktop": "Firefox"}
+
+
+def hidden_entry(original: str, instead: str) -> str:
+    """The entry as KDE wrote it, with NoDisplay=true in its [Desktop Entry] group (menus and search skip it; Open
+    with and other programs still find it)."""
+    out, main = [], False
+    for line in original.splitlines():
+        if line.startswith("["):
+            main = line.strip() == "[Desktop Entry]"
+            out.append(line)
+            if main:
+                out += ["NoDisplay=true", f"X-Paragon-Instead={instead}"]
+            continue
+        if main and line.split("=", 1)[0].strip() in ("NoDisplay", "X-Paragon-Instead"):
+            continue
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def hide_duplicates() -> None:
+    """KDE's file manager, editors, viewers, players, terminal ... out of the menu: the family's apps do their jobs
+    (their entries set aside, a hidden copy in place; the look's dpkg triggers on these files redo it after updates)."""
+    if not shutil.which("dpkg-divert"):
+        return
+    for entry, instead in HIDE.items():
+        target = APPS / entry
+        if not _divert(target) or not _orig(target).exists():
+            continue
+        text = hidden_entry(_orig(target).read_text(encoding="utf-8"), instead)
+        if target.is_symlink():
+            target.unlink()
+        if not target.exists() or target.read_text(encoding="utf-8") != text:
+            target.write_text(text, encoding="utf-8")
+
+
+def show_duplicates() -> None:
+    if not shutil.which("dpkg-divert"):
+        return
+    for entry in HIDE:
+        _undivert(APPS / entry)
+
+
 # --------------------------------------------------------------------------- the account picture
 FACE = "usr/share/paragon/face.png"
 DEBIAN_PICTURES = ("usr/share/desktop-base", "usr/share/pixmaps", "usr/share/images/desktop-base")
@@ -561,6 +616,25 @@ def icon_themes_back() -> None:
                 shutil.rmtree(path)
 
 
+def key_icons() -> None:
+    """Every app the menu shows that isn't a family app, on the family key (key_icons.py, in the apps' Python: it reads
+    SVG through Qt). After icon_themes: a rebuilt theme gets its keys back."""
+    themes = [str(ICONS / dst) for _, dst, _, _ in ICON_THEMES if (ICONS / dst / "index.theme").exists()]
+    if not themes or not Path(VENV_PYTHON).exists():
+        return
+    subprocess.run([VENV_PYTHON, str(SHARE / "key_icons.py"), *themes], check=False,
+                   env=dict(os.environ, QT_QPA_PLATFORM="offscreen"))
+    for t in themes:
+        run("gtk-update-icon-cache", "-f", "-q", t)
+
+
+def menus() -> None:
+    """What an app's install or update needs: KDE's duplicates hidden, every shown app's icon on the key."""
+    hide_duplicates()
+    libreoffice_menu()
+    key_icons()
+
+
 def configure(strict: bool) -> None:
     plasma_style()
     run("fc-cache", "-f")
@@ -578,7 +652,9 @@ def configure(strict: bool) -> None:
     libreoffice_icons()
     libreoffice_menu()
     libreoffice_leftovers()
+    hide_duplicates()
     icon_themes()
+    key_icons()
     skel_faces()
     faces()
     if shutil.which("plymouth-set-default-theme"):
@@ -595,6 +671,7 @@ def remove() -> None:
     spectacle_keys_on()
     krunner_keys_back()
     libreoffice_back()
+    show_duplicates()
     icon_themes_back()
     if STYLE.exists():
         shutil.rmtree(STYLE)
@@ -612,11 +689,19 @@ def remove() -> None:
 
 
 def main(argv: list[str]) -> int:
-    if not argv or argv[0] not in ("configure", "remove"):
+    if not argv or argv[0] not in ("configure", "remove", "menus", "triggered"):
         print(__doc__)
         return 2
     os.umask(0o022)
-    if argv[0] == "configure":
+    if argv[0] == "triggered":                     # dpkg's trigger names: only menu entries -> the light pass
+        names = " ".join(argv[1:]).split()
+        if names and all(n.startswith(str(APPS)) for n in names):
+            menus()
+        else:
+            configure(False)
+    elif argv[0] == "menus":
+        menus()
+    elif argv[0] == "configure":
         configure("--strict" in argv)
     else:
         remove()

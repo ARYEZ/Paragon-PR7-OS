@@ -162,3 +162,20 @@ systemctl is-enabled pr7os-flatpak-gl.service 2>/dev/null | grep -qx enabled \
     || [ -L /etc/systemd/system/multi-user.target.wants/pr7os-flatpak-gl.service ] || fail "pr7os-flatpak-gl isn't enabled"
 /usr/libexec/paragon/pr7os-flatpak-gl | grep -q "no NVIDIA driver running" || fail "pr7os-flatpak-gl didn't run"
 echo "Flatpak NVIDIA service: enabled, runs"
+# KDE's duplicates: installing Dolphin and Konsole after the look fires its triggers; both come out hidden (the
+# family's PR7-E and PR7-TM do their jobs), the programs themselves still there; Plasma's terminal is PR7-TM
+apt-get install -y -qq --no-install-recommends dolphin konsole > /tmp/kde.log 2>&1 || { tail -n 40 /tmp/kde.log; exit 1; }
+for e in org.kde.dolphin org.kde.konsole; do
+    grep -qx 'NoDisplay=true' /usr/share/applications/$e.desktop || fail "$e is still in the menu"
+    [ -f /usr/share/applications/$e.desktop.paragon-orig ] || fail "$e's own entry wasn't set aside"
+done
+command -v dolphin > /dev/null || fail "hiding Dolphin removed the program"
+grep -qx 'TerminalService=pr7-tm.desktop' /etc/xdg/kdeglobals || fail "Plasma's terminal isn't PR7-TM"
+grep -qx 'x-scheme-handler/https=firefox-esr.desktop' /etc/xdg/mimeapps.list || fail "links don't open in Firefox"
+echo "KDE duplicates: hidden after their install (triggers), PR7-TM is the terminal, Firefox the browser"
+# every other shown app's icon on the family key (key_icons.py through the apps' Python)
+grep -q '^\[apps/paragon-keys\]' /usr/share/icons/Paragon/index.theme || fail "the family keys' folder isn't in Paragon"
+n=$(find /usr/share/icons/Paragon/apps/paragon-keys -name '*.png' | wc -l)
+[ "$n" -gt 0 ] || fail "no app icon was put on the family key"
+[ -L /etc/systemd/system/multi-user.target.wants/pr7os-app-icons.path ] || fail "Flatpak apps' keys aren't watched"
+echo "key icons: $n apps on the family key: $(ls /usr/share/icons/Paragon/apps/paragon-keys | sed 's/.png$//' | tr '\n' ' ')"

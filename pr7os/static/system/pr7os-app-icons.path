@@ -1,0 +1,10 @@
+[Unit]
+Description=Paragon PR7-OS: Flatpak apps' icons on the family key
+
+[Path]
+# Flatpak's menu entries (Discover / flatpak install): not dpkg's, so the look's triggers don't see them
+PathChanged=/var/lib/flatpak/exports/share/applications
+Unit=pr7os-app-icons.service
+
+[Install]
+WantedBy=multi-user.target

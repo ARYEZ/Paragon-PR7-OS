@@ -128,3 +128,13 @@ def test_the_apps_get_bebas_neue_for_inter(tmp_path):
                          capture_output=True, text=True, timeout=60).stdout.strip().splitlines()[-1]
     assert out == "Bebas Neue|Bebas Neue|True"
     assert "FONTCONFIG_FILE=/etc/paragon/fonts-apps.conf" in apps.launcher(apps.APPS[0])
+
+
+@needs_family
+def test_web_pages_and_links_open_in_firefox(staged):
+    """Firefox is the browser (Konqueror's hidden); .html stays offered to PR7-W under Open with."""
+    mime = (staged / "etc/xdg/mimeapps.list").read_text()
+    defaults, added = mime.split("[Added Associations]")
+    for m in ("text/html", "x-scheme-handler/http", "x-scheme-handler/https", "application/xhtml+xml"):
+        assert f"\n{m}=firefox-esr.desktop\n" in defaults, m
+    assert "text/html=pr7-w.desktop" not in defaults and "\ntext/html=pr7-w.desktop;\n" in added

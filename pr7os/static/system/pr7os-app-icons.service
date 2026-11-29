@@ -1,0 +1,8 @@
+[Unit]
+Description=Paragon PR7-OS: every shown app's icon on the family key
+ConditionPathExists=/usr/share/paragon/setup_look.py
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/share/paragon/setup_look.py menus
+Nice=10
