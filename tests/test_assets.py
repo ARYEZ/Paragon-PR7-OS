@@ -253,11 +253,17 @@ def test_libreoffice_settings_and_splash(built):
                      "com.sun.star.text.GlobalDocument": ("writer", "PR7-WD"),
                      "com.sun.star.sheet.SpreadsheetDocument": ("calc", "PR7-SH"),
                      "com.sun.star.presentation.PresentationDocument": ("impress", "PR7-SL")}
-    back = {pr.get(oor + "name"): int(pr.find("value").text) for pr in comps["UI"].iter("prop")}
-    assert set(back) == {"Light", "Dark"}
+    back = {(sc.get(oor + "name"), pr.get(oor + "name")): int(pr.find("value").text)
+            for sc in comps["UI"].iter("node") if sc.get(oor + "name", "").startswith("COLOR_SCHEME_")
+            for pr in sc.iter("prop")}
+    # LibreOffice 25.2: the automatic scheme's Light / Dark; 26.8: a LIGHT and a DARK scheme with one Color each
+    assert set(back) == {("COLOR_SCHEME_LIBREOFFICE_AUTOMATIC", "Light"), ("COLOR_SCHEME_LIBREOFFICE_AUTOMATIC", "Dark"),
+                         ("COLOR_SCHEME_LIBREOFFICE_LIGHT", "Color"), ("COLOR_SCHEME_LIBREOFFICE_DARK", "Color")}
     for v in back.values():
         assert family(v >> 16 & 255, v >> 8 & 255, v & 255), hex(v)
-    assert (back["Dark"] >> 16) < 64 < (back["Light"] >> 16)          # dark for OBSIDIAN, light for AURORA
+    light, dark = back[("COLOR_SCHEME_LIBREOFFICE_AUTOMATIC", "Light")], back[("COLOR_SCHEME_LIBREOFFICE_AUTOMATIC", "Dark")]
+    assert (dark >> 16) < 64 < (light >> 16)                           # dark for OBSIDIAN, light for AURORA
+    assert back[("COLOR_SCHEME_LIBREOFFICE_LIGHT", "Color")] == light and back[("COLOR_SCHEME_LIBREOFFICE_DARK", "Color")] == dark
     start = {p.get(oor + "name"): int(p.find("value").text) for p in comps["Common"].iter("prop")
              if p.get(oor + "name").startswith("StartCenter")}
     assert len(start) == 2

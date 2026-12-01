@@ -156,20 +156,12 @@ def main() -> int:
         got = tuple(int(back.getPropertyValue(k)) & 0xFFFFFF for k in ("Light", "Dark"))
         if got != tuple(int(c[1:], 16) for c in LO_BACKGROUND):
             problems.append(f"the background round the page is {[hex(v) for v in got]}")
-    else:   # LibreOffice's schema moved (26.8: one Color): a warning with the layout, so the settings can follow it
-        version = read(ctx, "/org.openoffice.Setup/Product", "ooSetupVersionAboutBox")
-        print(f"WARNING: LibreOffice {version}: AppBackground has {names}, not Light / Dark; the page background "
-              "keeps LibreOffice's colour until paragon.xcd follows the new layout")
+    else:   # LibreOffice 26.8: a scheme per appearance, each AppBackground one Color
         schemes = node(ctx, "/org.openoffice.Office.UI/ColorScheme/ColorSchemes")
-        for scheme in schemes.getElementNames():
-            entry = schemes.getByName(scheme)
-            print(f"  scheme {scheme}: {list(entry.getElementNames())[:6]} ...")
-            if entry.hasByName("AppBackground"):
-                bg = entry.getByName("AppBackground")
-                print(f"    AppBackground: { {p.Name: str(bg.getPropertyValue(p.Name)) for p in bg.getPropertySetInfo().getProperties()} }")
-        ui = node(ctx, "/org.openoffice.Office.UI/ColorScheme")
-        print(f"  ColorScheme holds: {list(ui.getElementNames())} "
-              f"{[p.Name for p in ui.getPropertySetInfo().getProperties()]}")
+        got = tuple(int(schemes.getByName(f"COLOR_SCHEME_LIBREOFFICE_{m}").getByName("AppBackground")
+                        .getPropertyValue("Color") or 0) & 0xFFFFFF for m in ("LIGHT", "DARK"))
+        if got != tuple(int(c[1:], 16) for c in LO_BACKGROUND):
+            problems.append(f"the background round the page (LIGHT / DARK schemes) is {[hex(v) for v in got]}")
     if read(ctx, "/org.openoffice.Office.Common/Misc", "ShowTipOfTheDay") is not False:
         problems.append("the Tip of the Day box still opens")
     try:

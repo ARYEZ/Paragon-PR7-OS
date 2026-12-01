@@ -553,7 +553,7 @@ LO_SPLASH = (640, 300)          # the splash's size at 1x; setup_look's progress
 
 def libreoffice_settings() -> str:
     """A LibreOffice system settings layer (share/registry/*.xcd, read after its own main.xcd). Names from LibreOffice
-    25.2's officecfg schema: Office.Writer/DefaultFont, Office.Chart/DefaultColor/Series (unsigned 0xRRGGBB)."""
+    25.2's officecfg schema (the page background also in 26.8's: LIGHT / DARK schemes): Office.Writer/DefaultFont, Office.Chart/DefaultColor/Series (unsigned 0xRRGGBB)."""
     fonts = "".join(f'<prop oor:name="{k}" oor:op="fuse"><value>{LO_DOC_FONT}</value></prop>'
                     for k in ("Standard", "Heading", "List", "Caption", "Index"))
     series = " ".join(str(int(c[1:], 16)) for c in LO_CHART)
@@ -581,7 +581,14 @@ def libreoffice_settings() -> str:
             '<node oor:name="COLOR_SCHEME_LIBREOFFICE_AUTOMATIC" oor:op="fuse"><node oor:name="AppBackground" oor:op="fuse">'
             f'<prop oor:name="Light" oor:op="fuse"><value>{light}</value></prop>'
             f'<prop oor:name="Dark" oor:op="fuse"><value>{dark}</value></prop>'
-            '</node></node></node></node></oor:component-data>\n'
+            '</node></node>'
+            # LibreOffice 26.8: a scheme per appearance, each AppBackground one Color (unknown names are skipped, so
+            # 25.2 reads the lines above and 26.8 these)
+            '<node oor:name="COLOR_SCHEME_LIBREOFFICE_LIGHT" oor:op="fuse"><node oor:name="AppBackground" oor:op="fuse">'
+            f'<prop oor:name="Color" oor:op="fuse"><value>{light}</value></prop></node></node>'
+            '<node oor:name="COLOR_SCHEME_LIBREOFFICE_DARK" oor:op="fuse"><node oor:name="AppBackground" oor:op="fuse">'
+            f'<prop oor:name="Color" oor:op="fuse"><value>{dark}</value></prop></node></node>'
+            '</node></node></oor:component-data>\n'
             '<oor:component-data oor:name="Paths" oor:package="org.openoffice.Office">'
             '<node oor:name="Paths" oor:op="fuse"><node oor:name="Template" oor:op="fuse">'
             f'<node oor:name="InternalPaths" oor:op="fuse"><node oor:name="file://{LO_TEMPLATES}" oor:op="fuse"/>'

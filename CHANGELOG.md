@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.13
+
+- **LibreOffice 26.8**: the area round the page is the family's again (AURORA's pink pearl, OBSIDIAN's deep wine).
+  26.8 keeps it in a light and a dark colour scheme instead of one automatic one; PR7-OS now sets both layouts.
+
 ## 0.14.12
 
 - **PR7-IS leaves network shares out of its index** (a NAS mounted over NFS or SMB), as Everything does: indexing one
