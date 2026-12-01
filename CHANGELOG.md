@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.14
+
+- **PR7-E 1.4.11: bookmarks as in GNOME Files.** Drag folders (your NAS shares under /mnt/nas, say) onto the sidebar
+  and drop them on the **New bookmark** row; drag bookmarks up or down to reorder; right-click folders > **Add to
+  Bookmarks**.
+
 ## 0.14.13
 
 - **LibreOffice 26.8**: the area round the page is the family's again (AURORA's pink pearl, OBSIDIAN's deep wine).
