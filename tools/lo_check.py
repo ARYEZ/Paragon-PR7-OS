@@ -151,9 +151,14 @@ def main() -> int:
             problems.append(f"{name} is called {got!r}, not {ui!r}")
     back = node(ctx, "/org.openoffice.Office.UI/ColorScheme/ColorSchemes").getByName(
         "COLOR_SCHEME_LIBREOFFICE_AUTOMATIC").getByName("AppBackground")
-    got = tuple(int(back.getPropertyValue(k)) & 0xFFFFFF for k in ("Light", "Dark"))
-    if got != tuple(int(c[1:], 16) for c in LO_BACKGROUND):
-        problems.append(f"the background round the page is {[hex(v) for v in got]}")
+    names = sorted(p.Name for p in back.getPropertySetInfo().getProperties())
+    if {"Light", "Dark"} <= set(names):
+        got = tuple(int(back.getPropertyValue(k)) & 0xFFFFFF for k in ("Light", "Dark"))
+        if got != tuple(int(c[1:], 16) for c in LO_BACKGROUND):
+            problems.append(f"the background round the page is {[hex(v) for v in got]}")
+    else:   # LibreOffice's schema moved: say what's there, so the settings can follow it
+        version = read(ctx, "/org.openoffice.Setup/Product", "ooSetupVersionAboutBox")
+        problems.append(f"LibreOffice {version}: AppBackground has {names}, not Light / Dark")
     if read(ctx, "/org.openoffice.Office.Common/Misc", "ShowTipOfTheDay") is not False:
         problems.append("the Tip of the Day box still opens")
     try:
