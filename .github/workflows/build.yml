@@ -35,7 +35,7 @@ jobs:
       - name: Install
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libfontconfig1 libpulse0 grub-common
+          sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libfontconfig1 libpulse0 grub-common libva2 libva-drm2 libva-x11-2 libvdpau1
           pip install -q pytest PySide6 PyQt6 PyQt6-QScintilla paramiko keyring pyte psutil pykeepass mutagen Pillow pyyaml
       - name: Tests (the generated theme files, the login screen, every app starting on Linux)
         env:
@@ -87,7 +87,7 @@ jobs:
       - name: The packages' files (theme and apps)
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libxcb-cursor0 libfontconfig1
+          sudo apt-get install -y -q libegl1 libgl1 libxkbcommon0 libxcb-cursor0 libfontconfig1 libva2 libva-drm2 libva-x11-2 libvdpau1
           pip install -q PySide6 Pillow
           QT_QPA_PLATFORM=offscreen python -m pr7os.assets build/root
           python -m pr7os.apps family build/root
