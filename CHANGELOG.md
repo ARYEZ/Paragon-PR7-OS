@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.12
+
+- **PR7-IS leaves network shares out of its index** (a NAS mounted over NFS or SMB), as Everything does: indexing one
+  would walk the whole server. Your own drives and home folder are indexed as before.
+- The newest family apps: PR7-P 0.3.4, PR7-E 1.4.10 (their "Edit in Paragon Photo" items appear only once Paragon
+  Photo is installed) and PR7-IS 0.4.1.
+
 ## 0.14.11
 
 - **Plasma's clipboard steps aside for PR7-CB.** Its tray icon moves into the tray's hidden list (under the arrow),
