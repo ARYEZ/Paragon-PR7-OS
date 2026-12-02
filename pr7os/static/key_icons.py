@@ -26,7 +26,7 @@ ICON_DIRS = [Path(p) for p in os.environ.get(
 PIXMAPS = Path(os.environ.get("PR7OS_PIXMAPS", "/usr/share/pixmaps"))
 FRAME = Path(os.environ.get("PR7OS_KEY_FRAME", "/usr/share/paragon/key-frame.png"))
 # the family's own icons are already keys
-OURS = re.compile(r"^(paragon-|pr7os)")
+OURS = re.compile(r"^(paragon-|pr7os|io\.github\.aryez\.)")   # the family's own (Paragon Photo's too)
 ONYX, PEARL = (0x3A, 0x32, 0x38), (0xE8, 0xE8, 0xEA)
 RED, ORANGE = (0xDE, 0x06, 0x39), (0xF2, 0x78, 0x1E)
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.15
+
+- **Paragon Photo keeps its own icon.** PR7-OS puts other apps' icons on the family key, but family apps keep theirs;
+  Paragon Photo's icon (io.github.aryez.paragonphoto) wasn't recognised as the family's. Its key is removed again.
+
 ## 0.14.14
 
 - **PR7-E 1.4.11: bookmarks as in GNOME Files.** Drag folders (your NAS shares under /mnt/nas, say) onto the sidebar

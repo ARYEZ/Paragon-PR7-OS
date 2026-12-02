@@ -41,6 +41,10 @@ def setup(tmp_path, monkeypatch, qapp):
     (apps / "org.kde.konqueror.desktop").write_text("[Desktop Entry]\nName=Konqueror\nIcon=konqueror\n"
                                                     "NoDisplay=true\n")              # hidden: no key
     (apps / "pr7-e.desktop").write_text("[Desktop Entry]\nName=PR7-E\nIcon=paragon-pr7-e\n")   # already a key
+    (apps / "photo.desktop").write_text("[Desktop Entry]\nName=Paragon Photo\nIcon=io.github.aryez.paragonphoto\n")
+    svg = icons / "hicolor/scalable/apps/io.github.aryez.paragonphoto.svg"   # a family app: keeps its own icon
+    svg.parent.mkdir(parents=True)
+    svg.write_bytes((BREEZE / "plasmadiscover.svg").read_bytes())
     (apps / "gnome-only.desktop").write_text("[Desktop Entry]\nName=G\nIcon=konqueror\nOnlyShowIn=GNOME;\n")
     frame = tmp_path / "key-frame.png"
     assets.key_frame(512).save(str(frame))
